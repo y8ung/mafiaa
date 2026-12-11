@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cormorant Garamond", "Amiri", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #f0efe9;
+    color: #0a0a0a;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 280ms cubic-bezier(0.16, 1, 0.3, 1), color 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html.dark {
+    background-color: #060607;
+    color: #f5f5f4;
+  }
+
+  html[lang="ar"] {
+    --font-display: "Amiri", "Cormorant Garamond", Georgia, serif;
+    --font-sans: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2.2 2.2 L12.5 5.4 C19.8 7.8 25.8 14.4 29.4 23.8 C22.4 20.8 15.8 16.8 11.4 11.8 L14.4 11.2 L9.5 8.8 L12.6 8.1 L6.6 5.4 Z' fill='%23ffffff' stroke='%230a0a0a' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M2.2 2.2 L8.8 8.8' stroke='%230a0a0a' stroke-width='1.4' stroke-linecap='round'/%3E%3Cpath d='M10.4 10.4 C16.2 15.6 22.0 19.6 28.6 23.2' stroke='%230a0a0a' stroke-width='1.2' stroke-linecap='round' opacity='0.55'/%3E%3Ccircle cx='2.3' cy='2.3' r='1.3' fill='%230a0a0a'/%3E%3C/svg%3E") 2 2, auto;
+  }
+
+  a,
+  button,
+  [role="button"],
+  [role="tab"],
+  .cursor-pointer {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M2 2 L12.8 5.0 C20.2 7.4 26.2 14.0 29.6 23.6 C22.5 20.5 15.8 16.5 11.2 11.5 L14.3 10.9 L9.4 8.5 L12.5 7.8 L6.4 5.1 Z' fill='%23fafafa' stroke='%230a0a0a' stroke-width='1.65' stroke-linejoin='round'/%3E%3Cpath d='M2 2 L9.2 9.2' stroke='%230a0a0a' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='2.2' cy='2.2' r='1.7' fill='%230a0a0a' stroke='%23ffffff' stroke-width='0.6'/%3E%3C/svg%3E") 2 2, pointer !important;
+  }
+
+  input,
+  textarea {
+    cursor: text !important;
+  }
+
+  .cursor-ew-resize,
+  body[data-resizing-edge="left"],
+  body[data-resizing-edge="left"] *,
+  body[data-resizing-edge="right"],
+  body[data-resizing-edge="right"] * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M3.5 16 L10.5 10.2 L10.5 13.7 L21.5 13.7 L21.5 10.2 L28.5 16 L21.5 21.8 L21.5 18.3 L10.5 18.3 L10.5 21.8 Z' fill='%23ffffff' stroke='%230a0a0a' stroke-width='1.55' stroke-linejoin='round'/%3E%3Cpath d='M16 10.8 L16 21.2' stroke='%230a0a0a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 16 16, ew-resize !important;
+  }
+
+  .cursor-ns-resize,
+  body[data-resizing-edge="bottom"],
+  body[data-resizing-edge="bottom"] * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M16 3.5 L21.8 10.5 L18.3 10.5 L18.3 21.5 L21.8 21.5 L16 28.5 L10.2 21.5 L13.7 21.5 L13.7 10.5 L10.2 10.5 Z' fill='%23ffffff' stroke='%230a0a0a' stroke-width='1.55' stroke-linejoin='round'/%3E%3Cpath d='M10.8 16 L21.2 16' stroke='%230a0a0a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") 16 16, ns-resize !important;
+  }
+
+  .cursor-nwse-resize,
+  body[data-resizing-edge="bottom-right"],
+  body[data-resizing-edge="bottom-right"] * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg transform='rotate(-45 16 16)'%3E%3Cpath d='M16 3.5 L21.8 10.5 L18.3 10.5 L18.3 21.5 L21.8 21.5 L16 28.5 L10.2 21.5 L13.7 21.5 L13.7 10.5 L10.2 10.5 Z' fill='%23ffffff' stroke='%230a0a0a' stroke-width='1.55' stroke-linejoin='round'/%3E%3Cpath d='M11 16 L21 16' stroke='%230a0a0a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E") 16 16, nwse-resize !important;
+  }
+
+  .cursor-nesw-resize,
+  body[data-resizing-edge="bottom-left"],
+  body[data-resizing-edge="bottom-left"] * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cg transform='rotate(45 16 16)'%3E%3Cpath d='M16 3.5 L21.8 10.5 L18.3 10.5 L18.3 21.5 L21.8 21.5 L16 28.5 L10.2 21.5 L13.7 21.5 L13.7 10.5 L10.2 10.5 Z' fill='%23ffffff' stroke='%230a0a0a' stroke-width='1.55' stroke-linejoin='round'/%3E%3Cpath d='M11 16 L21 16' stroke='%230a0a0a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E") 16 16, nesw-resize !important;
+  }
+}
+
+/* Chiaroscuro gallery backdrop (Sunlit Alabaster vs Obsidian Gallery) */
+.stage-canvas {
+  background-color: #efeee8;
+  background-image:
+    radial-gradient(ellipse 68% 54% at 50% 38%, rgba(255, 255, 255, 0.98) 0%, rgba(239, 238, 232, 0.2) 68%, transparent 82%),
+    radial-gradient(circle at 50% 50%, transparent 48%, rgba(16, 16, 14, 0.085) 100%),
+    radial-gradient(rgba(16, 16, 14, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+.dark .stage-canvas {
+  background-color: #050507;
+  background-image:
+    radial-gradient(ellipse 68% 54% at 50% 40%, rgba(255, 255, 255, 0.085) 0%, rgba(5, 5, 7, 0) 74%),
+    radial-gradient(circle at 50% 50%, transparent 46%, rgba(0, 0, 0, 0.78) 100%),
+    radial-gradient(rgba(255, 255, 255, 0.038) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Archival scroll paper surface with woven rag grain & roller curl shadows */
+.scroll-sheet {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(90deg, rgba(16, 16, 14, 0.055) 0%, transparent 4%, transparent 96%, rgba(16, 16, 14, 0.055) 100%),
+    repeating-linear-gradient(0deg, rgba(16, 16, 14, 0.018) 0px, rgba(16, 16, 14, 0.018) 1px, transparent 1px, transparent 28px),
+    radial-gradient(rgba(16, 16, 14, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 28px, 18px 18px;
+  box-shadow:
+    inset 0 28px 40px -18px rgba(12, 12, 10, 0.24),
+    inset 0 -28px 40px -18px rgba(12, 12, 10, 0.22),
+    0 36px 86px rgba(12, 12, 10, 0.16),
+    0 6px 20px rgba(12, 12, 10, 0.07),
+    0 0 0 1px rgba(12, 12, 10, 0.07);
+}
+
+.dark .scroll-sheet {
+  background-color: #0e0e11;
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.5) 0%, transparent 4.5%, transparent 95.5%, rgba(0, 0, 0, 0.5) 100%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.017) 0px, rgba(255, 255, 255, 0.017) 1px, transparent 1px, transparent 28px),
+    radial-gradient(rgba(255, 255, 255, 0.026) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 28px, 18px 18px;
+  box-shadow:
+    inset 0 28px 40px -18px rgba(0, 0, 0, 0.94),
+    inset 0 -28px 40px -18px rgba(0, 0, 0, 0.94),
+    0 38px 94px rgba(0, 0, 0, 0.96),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+/* Cylindrical turned scroll rods */
+.scroll-rod-top {
+  background: linear-gradient(
+    180deg,
+    #8f8f87 0%,
+    #dcdcd5 15%,
+    #ffffff 36%,
+    #f2f2ec 54%,
+    #cbc9bf 78%,
+    #77776f 100%
+  );
+}
+
+.dark .scroll-rod-top {
+  background: linear-gradient(
+    180deg,
+    #0d0d10 0%,
+    #25252b 20%,
+    #4c4c56 42%,
+    #35353d 56%,
+    #1c1c21 78%,
+    #08080a 100%
+  );
+}
+
+.scroll-rod-bottom {
+  background: linear-gradient(
+    180deg,
+    #77776f 0%,
+    #cbc9bf 22%,
+    #ffffff 48%,
+    #f2f2ec 72%,
+    #8f8f87 100%
+  );
+}
+
+.dark .scroll-rod-bottom {
+  background: linear-gradient(
+    180deg,
+    #08080a 0%,
+    #1c1c21 22%,
+    #4a4a54 48%,
+    #2d2d34 72%,
+    #0d0d10 100%
+  );
+}
+
+/* Closed central parchment seam so closed scroll reads as one thick cylinder */
+.closed-roll-core {
+  background:
+    repeating-linear-gradient(90deg, rgba(16, 16, 14, 0.045) 0px, rgba(16, 16, 14, 0.045) 1px, transparent 1px, transparent 22px),
+    linear-gradient(
+      180deg,
+      #b9b8af 0%,
+      #ffffff 46%,
+      #c6c5bc 100%
+    );
+}
+
+.dark .closed-roll-core {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 24px),
+    linear-gradient(
+      180deg,
+      #141419 0%,
+      #34343c 46%,
+      #101014 100%
+    );
+}
+
+.odometer-mask {
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.perspective-stage {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Embossed monochrome wax/ink seal impression on the ledger footer */
+.archival-wax-impression {
+  background: radial-gradient(
+    circle at 35% 32%,
+    rgba(36, 36, 40, 0.96) 0%,
+    rgba(12, 12, 14, 0.98) 65%,
+    rgba(4, 4, 6, 1) 100%
+  );
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.16),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.75),
+    0 6px 18px rgba(0, 0, 0, 0.24);
+}
+
+.dark .archival-wax-impression {
+  background: radial-gradient(
+    circle at 35% 32%,
+    rgba(248, 248, 244, 0.96) 0%,
+    rgba(220, 220, 214, 0.96) 65%,
+    rgba(182, 182, 176, 1) 100%
+  );
+  box-shadow:
+    inset 0 2px 6px rgba(255, 255, 255, 0.65),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.35),
+    0 6px 20px rgba(0, 0, 0, 0.7);
+}
+
+/* Under-lens optical contrast & physical focal lift while Curator Loupe is active */
+body[data-loupe-active="true"] .scroll-sheet {
+  cursor: crosshair !important;
+}
+
+body[data-loupe-active="true"] .scroll-sheet li:hover,
+body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
+  filter: contrast(1.06);
+}
+
+[data-loupe-clone="true"],
+[data-loupe-clone="true"] * {
+  transition: none !important;
+  animation: none !important;
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
