@@ -138,6 +138,139 @@ interface CopyBundle {
   rulesSignedStatus: (dateStr: string) => string;
   rulesClearSignLabel: string;
   plumbCordHint: string;
+  // Chronicle tab
+  tabChronicle: string;
+  chronicleHeading: string;
+  chronicleSubheading: string;
+  chronicleFoundedLabel: string;
+  chronicleSwornLabel: string;
+  chronicleAvgTenureLabel: string;
+  chronicleTotalActivityLabel: string;
+  chronicleMilestoneFounding: string;
+  chronicleMilestoneNewest: string;
+  chronicleMilestoneVoice: string;
+  chronicleMilestoneSpeaker: string;
+  chronicleTimelineHeading: string;
+  chronicleSortNewest: string;
+  chronicleSortOldest: string;
+  chronicleInductionIndex: (num: number) => string;
+  chronicleEmptyTitle: string;
+  chronicleEmptyHint: string;
+  daysTenureLabel: (days: number) => string;
+  // Hierarchy view
+  viewListLabel: string;
+  viewHierarchyLabel: string;
+  rankDistributionLabel: string;
+  tierMembersCount: (count: number) => string;
+  // Member Credential
+  issueCredentialLabel: string;
+  credentialTitle: string;
+  credentialAccessionPrefix: string;
+  credentialTenureLabel: string;
+  credentialMessagesLabel: string;
+  credentialVoiceLabel: string;
+  credentialDownloadPng: string;
+  credentialDownloading: string;
+  credentialCopySummary: string;
+  credentialPaperLight: string;
+  credentialPaperDark: string;
+  credentialSealCaption: string;
+  closeModalLabel: string;
+  // Desk Guide
+  deskGuideLabel: string;
+  deskGuideTitle: string;
+  deskGuideSubheading: string;
+  deskGuideGesturesHeading: string;
+  deskGuideShortcutsHeading: string;
+  deskGuideGestures: Array<{ label: string; detail: string }>;
+  deskGuideShortcuts: Array<{ keyLabel: string; detail: string }>;
+  // Owner / Admin Auth & Moderation Desk
+  ownerAccessLabel: string;
+  modDeskLabel: string;
+  tabModeration: string;
+  moderateMemberLabel: string;
+  authModalTitle: string;
+  authModalSubheading: string;
+  authDiscordSignIn: string;
+  authDiscordConnecting: string;
+  authDiscordUnavailable: string;
+  authPasskeyToggle: string;
+  authPasskeyLabel: string;
+  authPasskeyPlaceholder: string;
+  authPasskeySubmit: string;
+  authClaimTitle: string;
+  authClaimHint: string;
+  authClaimPlaceholder: string;
+  authClaimSubmit: string;
+  authSignedInAs: (displayName: string, roleLabel: string) => string;
+  authDeniedMessage: string;
+  authRoleOwner: string;
+  authRoleAdmin: string;
+  authRolePasskey: string;
+  authOpenModDesk: string;
+  authSignOut: string;
+  modHeading: string;
+  modSubheading: string;
+  modBotMissingWarning: string;
+  modRefreshLabel: string;
+  modMetricLiveVoice: string;
+  modMetricTimedOut: string;
+  modMetricBans: string;
+  modMetricBlacklist: string;
+  modSubActions: string;
+  modSubBlacklist: string;
+  modSubAudit: string;
+  modSelectTargetHeading: string;
+  modSearchMembersPlaceholder: string;
+  modDirectIdPlaceholder: string;
+  modUseIdButton: string;
+  modReasonLabel: string;
+  modReasonPlaceholder: string;
+  modVoiceGroupLabel: string;
+  modVoiceMute: string;
+  modVoiceUnmute: string;
+  modVoiceDeafen: string;
+  modVoiceUndeafen: string;
+  modVoiceStatusInVc: (channel: string) => string;
+  modVoiceStatusOffline: string;
+  modTimeoutGroupLabel: string;
+  modTimeout5m: string;
+  modTimeout10m: string;
+  modTimeout1h: string;
+  modTimeout1d: string;
+  modTimeout7d: string;
+  modTimeoutClear: string;
+  modTimedOutUntil: (timeStr: string) => string;
+  modBanishGroupLabel: string;
+  modKickLabel: string;
+  modBanLabel: string;
+  modConfirmKickLabel: string;
+  modConfirmBanLabel: string;
+  modCancelLabel: string;
+  modPurgeLabel: string;
+  modPurgeNone: string;
+  modPurge1d: string;
+  modPurge7d: string;
+  modAlsoBlacklistLabel: string;
+  modProtectedOwnerLabel: string;
+  modBlacklistAddHeading: string;
+  modBlacklistIdPlaceholder: string;
+  modBlacklistNamePlaceholder: string;
+  modBlacklistReasonPlaceholder: string;
+  modBlacklistBanNowLabel: string;
+  modBlacklistAddBtn: string;
+  modBlacklistListHeading: string;
+  modBlacklistEmpty: string;
+  modBlacklistRemoveBtn: string;
+  modBlacklistUnbanRemoveBtn: string;
+  modServerBansHeading: string;
+  modServerBansEmpty: string;
+  modUnbanBtn: string;
+  modAuditHeading: string;
+  modAuditEmpty: string;
+  modStatusMuted: string;
+  modStatusDeafened: string;
+  modStatusBlacklisted: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -325,6 +458,153 @@ const COPY: Record<Language, CopyBundle> = {
     rulesSignedStatus: (dateStr) => `Sworn · ${dateStr}`,
     rulesClearSignLabel: 'Clear signature',
     plumbCordHint: 'Pull weighted cord down to roll scroll closed',
+    tabChronicle: 'Chronicle',
+    chronicleHeading: 'Family Chronicle',
+    chronicleSubheading: 'Chronological induction ledger, founding tenure, and standing milestones.',
+    chronicleFoundedLabel: 'Founded',
+    chronicleSwornLabel: 'Sworn Roster',
+    chronicleAvgTenureLabel: 'Avg. Tenure',
+    chronicleTotalActivityLabel: 'Recorded Activity',
+    chronicleMilestoneFounding: 'Earliest Sworn',
+    chronicleMilestoneNewest: 'Latest Inductee',
+    chronicleMilestoneVoice: 'Voice Pillar',
+    chronicleMilestoneSpeaker: 'Lead Speaker',
+    chronicleTimelineHeading: 'Induction Ledger',
+    chronicleSortNewest: 'Newest First',
+    chronicleSortOldest: 'Founding Order',
+    chronicleInductionIndex: (num) => `Entry ${String(num).padStart(2, '0')}`,
+    chronicleEmptyTitle: 'Chronicle awaits roster sync',
+    chronicleEmptyHint: 'Induction dates appear here once members are synced from Discord.',
+    daysTenureLabel: (days) => (days === 1 ? '1 day in family' : `${days} days in family`),
+    viewListLabel: 'Ledger',
+    viewHierarchyLabel: 'Hierarchy',
+    rankDistributionLabel: 'Rank Distribution',
+    tierMembersCount: (count) => `${count} ${count === 1 ? 'member' : 'members'}`,
+    issueCredentialLabel: 'Credential',
+    credentialTitle: 'Official Registry Credential',
+    credentialAccessionPrefix: 'ACC.',
+    credentialTenureLabel: 'Tenure',
+    credentialMessagesLabel: 'Messages',
+    credentialVoiceLabel: 'Voice Time',
+    credentialDownloadPng: 'Download PNG',
+    credentialDownloading: 'Rendering…',
+    credentialCopySummary: 'Copy Dossier',
+    credentialPaperLight: 'Alabaster',
+    credentialPaperDark: 'Obsidian',
+    credentialSealCaption: 'Sealed & Recorded in MafiaRegistry',
+    closeModalLabel: 'Close',
+    deskGuideLabel: 'Desk Guide',
+    deskGuideTitle: 'Archival Desk Reference',
+    deskGuideSubheading: 'Tactile scroll mechanics and keyboard controls across the registry.',
+    deskGuideGesturesHeading: 'Physical Scroll Mechanics',
+    deskGuideShortcutsHeading: 'Keyboard Shortcuts',
+    deskGuideGestures: [
+      { label: 'Unroll & Roll', detail: 'Scroll down, pull the silk ribbon, or drag the mahogany rods.' },
+      { label: 'Resize Sheet', detail: 'Drag left/right edges for width, bottom edge for length, corners to scale.' },
+      { label: 'Turn Chapter', detail: 'Peel the top outer corner of the parchment to turn to the next chapter.' },
+      { label: 'Bookmark Spot', detail: 'Pull or click the top hanging ribbon to pin your current scroll position.' },
+      { label: 'Row Gestures', detail: 'Click a member row to copy @handle, or swipe right to expand dossier.' },
+      { label: 'Weighted Plumb', detail: 'Pull the bottom-right hanging brass plumb cord down to roll the scroll shut.' },
+    ],
+    deskGuideShortcuts: [
+      { keyLabel: '/ or ⌘K', detail: 'Focus member search' },
+      { keyLabel: '1 – 4', detail: 'Switch Roster, Top Active, Chronicle, Rules' },
+      { keyLabel: 'L', detail: 'Toggle 1.65x Archival Magnifying Loupe' },
+      { keyLabel: 'T', detail: 'Switch Obsidian / Alabaster theme' },
+      { keyLabel: 'M', detail: 'Mute or enable acoustic foley' },
+      { keyLabel: '? / Esc', detail: 'Open desk guide / Close overlay or scroll' },
+    ],
+    ownerAccessLabel: 'Owner Access',
+    modDeskLabel: 'Mod Desk',
+    tabModeration: 'Moderation',
+    moderateMemberLabel: 'Moderate',
+    authModalTitle: 'Owner & Admin Verification',
+    authModalSubheading:
+      'Restricted to the Discord Server Owner and verified Administrators. Guests never see moderation controls.',
+    authDiscordSignIn: 'Sign in with Discord',
+    authDiscordConnecting: 'Awaiting Discord verification…',
+    authDiscordUnavailable: 'Discord OAuth is not configured yet (DISCORD_CLIENT_ID / SECRET).',
+    authPasskeyToggle: 'Or sign in with Owner Passkey',
+    authPasskeyLabel: 'Owner Passkey',
+    authPasskeyPlaceholder: 'Enter owner passkey…',
+    authPasskeySubmit: 'Unlock Moderation Desk',
+    authClaimTitle: 'First-Time Owner Passkey Setup',
+    authClaimHint:
+      'Set a private passkey (min. 8 characters) to lock this Moderation Desk to the owner until Discord OAuth secrets are added.',
+    authClaimPlaceholder: 'Create owner passkey (8+ chars)…',
+    authClaimSubmit: 'Claim Owner Access',
+    authSignedInAs: (displayName, roleLabel) => `Verified as ${displayName} · ${roleLabel}`,
+    authDeniedMessage:
+      'Your Discord account is authenticated, but only the Discord Server Owner or an Administrator can view or use the Moderation Desk.',
+    authRoleOwner: 'Server Owner',
+    authRoleAdmin: 'Administrator',
+    authRolePasskey: 'Owner Passkey',
+    authOpenModDesk: 'Open Moderation Desk',
+    authSignOut: 'Sign Out',
+    modHeading: 'Moderation Desk',
+    modSubheading:
+      'Execute live Discord voice mutes, deafens, timeouts, kicks, bans, and permanent blacklist enforcement directly from the web.',
+    modBotMissingWarning:
+      'Configure DISCORD_BOT_TOKEN and DISCORD_GUILD_ID in Secrets to push live Discord actions. Local blacklist records remain active.',
+    modRefreshLabel: 'Sync Mod State',
+    modMetricLiveVoice: 'In Voice',
+    modMetricTimedOut: 'Timed Out',
+    modMetricBans: 'Server Bans',
+    modMetricBlacklist: 'Blacklisted',
+    modSubActions: 'Actions Desk',
+    modSubBlacklist: 'Blacklist & Bans',
+    modSubAudit: 'Audit Log',
+    modSelectTargetHeading: 'Select Member or Enter Discord ID',
+    modSearchMembersPlaceholder: 'Filter members by name, @handle, or ID…',
+    modDirectIdPlaceholder: 'Paste 17–20 digit Discord User ID…',
+    modUseIdButton: 'Target ID',
+    modReasonLabel: 'Audit Log Reason',
+    modReasonPlaceholder: 'Optional reason recorded in Discord Audit Log…',
+    modVoiceGroupLabel: 'Voice Channel Controls',
+    modVoiceMute: 'Server Mute',
+    modVoiceUnmute: 'Unmute',
+    modVoiceDeafen: 'Server Deafen',
+    modVoiceUndeafen: 'Undeafen',
+    modVoiceStatusInVc: (channel) => `Connected to ${channel}`,
+    modVoiceStatusOffline: 'Not in voice channel (Discord requires VC presence for mute/deafen)',
+    modTimeoutGroupLabel: 'Communication Timeout',
+    modTimeout5m: '5m',
+    modTimeout10m: '10m',
+    modTimeout1h: '1h',
+    modTimeout1d: '1d',
+    modTimeout7d: '7d',
+    modTimeoutClear: 'Clear Timeout',
+    modTimedOutUntil: (timeStr) => `Timed out until ${timeStr}`,
+    modBanishGroupLabel: 'Expulsion & Banishment',
+    modKickLabel: 'Kick Member',
+    modBanLabel: 'Ban Member',
+    modConfirmKickLabel: 'Confirm Kick',
+    modConfirmBanLabel: 'Confirm Ban',
+    modCancelLabel: 'Cancel',
+    modPurgeLabel: 'Purge History',
+    modPurgeNone: 'None',
+    modPurge1d: '24h',
+    modPurge7d: '7d',
+    modAlsoBlacklistLabel: 'Also add to permanent Blacklist',
+    modProtectedOwnerLabel: 'Server Owner account is protected from expulsion and blacklisting.',
+    modBlacklistAddHeading: 'Add Discord ID to Blacklist',
+    modBlacklistIdPlaceholder: 'Discord User ID (17–20 digits)…',
+    modBlacklistNamePlaceholder: 'Optional label / @username…',
+    modBlacklistReasonPlaceholder: 'Reason for blacklisting…',
+    modBlacklistBanNowLabel: 'Ban from Discord immediately & auto-enforce on sync',
+    modBlacklistAddBtn: 'Add to Blacklist',
+    modBlacklistListHeading: 'Permanent Blacklist Ledger',
+    modBlacklistEmpty: 'No blacklisted Discord accounts.',
+    modBlacklistRemoveBtn: 'Remove',
+    modBlacklistUnbanRemoveBtn: 'Unban & Remove',
+    modServerBansHeading: 'Active Discord Server Bans',
+    modServerBansEmpty: 'No active bans found on the Discord server.',
+    modUnbanBtn: 'Unban',
+    modAuditHeading: 'Web Moderation Audit Log',
+    modAuditEmpty: 'No moderation actions have been recorded yet.',
+    modStatusMuted: 'Muted',
+    modStatusDeafened: 'Deafened',
+    modStatusBlacklisted: 'Blacklisted',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -509,6 +789,153 @@ const COPY: Record<Language, CopyBundle> = {
     rulesSignedStatus: (dateStr) => `مُوثّق · ${dateStr}`,
     rulesClearSignLabel: 'مسح التوقيع',
     plumbCordHint: 'اسحب الخيط المثقّل للأسفل لطيّ المخطوطة',
+    tabChronicle: 'السجل الزمني',
+    chronicleHeading: 'السجل الزمني للعائلة',
+    chronicleSubheading: 'تسلسل انضمام الأعضاء وأقدمية السيرفر وأبرز محطات التفاعل.',
+    chronicleFoundedLabel: 'تاريخ التأسيس',
+    chronicleSwornLabel: 'الأعضاء المسجلون',
+    chronicleAvgTenureLabel: 'متوسط الأقدمية',
+    chronicleTotalActivityLabel: 'إجمالي التفاعل',
+    chronicleMilestoneFounding: 'أقدم عضو مسجّل',
+    chronicleMilestoneNewest: 'أحدث منضم',
+    chronicleMilestoneVoice: 'عميد الفويس',
+    chronicleMilestoneSpeaker: 'الأكثر حديثاً',
+    chronicleTimelineHeading: 'دفتر قيود الانضمام',
+    chronicleSortNewest: 'الأحدث أولاً',
+    chronicleSortOldest: 'من التأسيس',
+    chronicleInductionIndex: (num) => `قيد ${String(num).padStart(2, '0')}`,
+    chronicleEmptyTitle: 'السجل الزمني بانتظار المزامنة',
+    chronicleEmptyHint: 'تظهر تواريخ انضمام الأعضاء فور مزامنة قائمة ديسكورد.',
+    daysTenureLabel: (days) => (days === 1 ? 'يوم واحد في العائلة' : `${days} يوم في العائلة`),
+    viewListLabel: 'القائمة',
+    viewHierarchyLabel: 'الهيكلية',
+    rankDistributionLabel: 'توزيع الرتب',
+    tierMembersCount: (count) => `${count} ${count === 1 ? 'عضو' : 'أعضاء'}`,
+    issueCredentialLabel: 'بطاقة العضو',
+    credentialTitle: 'بطاقة الاعتماد الرسمية',
+    credentialAccessionPrefix: 'قيد',
+    credentialTenureLabel: 'الأقدمية',
+    credentialMessagesLabel: 'الرسائل',
+    credentialVoiceLabel: 'ساعات الفويس',
+    credentialDownloadPng: 'حفظ كصورة PNG',
+    credentialDownloading: 'جاري التجهيز…',
+    credentialCopySummary: 'نسخ الملخص',
+    credentialPaperLight: 'أبيض أرشيفي',
+    credentialPaperDark: 'أسود ليلي',
+    credentialSealCaption: 'مختوم وموثّق في MafiaRegistry',
+    closeModalLabel: 'إغلاق',
+    deskGuideLabel: 'دليل المكتب',
+    deskGuideTitle: 'مرجع المكتب الأرشيفي',
+    deskGuideSubheading: 'آليات المخطوطة التفاعلية واختصارات لوحة المفاتيح.',
+    deskGuideGesturesHeading: 'حركات المخطوطة الفيزيائية',
+    deskGuideShortcutsHeading: 'اختصارات لوحة المفاتيح',
+    deskGuideGestures: [
+      { label: 'الفتح والطيّ', detail: 'مرّر للأسفل أو اسحب الشريط الحريري أو حرّك أطراف المخطوطة.' },
+      { label: 'تغيير الحجم', detail: 'اسحب الحواف الجانبية للعرض، الحافة السفلية للطول، والزوايا للتكبير.' },
+      { label: 'تقليب الفصول', detail: 'اسحب الزاوية العلوية للورقة للانتقال إلى الفصل التالي.' },
+      { label: 'علامة القراءة', detail: 'اضغط أو اسحب الشريط العلوي لحفظ موضع القراءة والعودة إليه.' },
+      { label: 'إيماءات الصفوف', detail: 'اضغط على العضو لنسخ المعرّف، أو اسحب يميناً لفتح ملفه.' },
+      { label: 'الخيط المثقّل', detail: 'اسحب الخيط النحاسي أسفل اليمين لطيّ المخطوطة وإغلاقها.' },
+    ],
+    deskGuideShortcuts: [
+      { keyLabel: '/ أو ⌘K', detail: 'التركيز على البحث' },
+      { keyLabel: '1 – 4', detail: 'التبديل بين الأعضاء، التفاعل، السجل، القوانين' },
+      { keyLabel: 'L', detail: 'تفعيل عدسة الفحص 1.65x' },
+      { keyLabel: 'T', detail: 'تبديل الوضع الداكن والأبيض' },
+      { keyLabel: 'M', detail: 'كتم أو تشغيل الصوت التفاعلي' },
+      { keyLabel: '? / Esc', detail: 'فتح الدليل / إغلاق النافذة أو المخطوطة' },
+    ],
+    ownerAccessLabel: 'دخول المالك',
+    modDeskLabel: 'غرفة الإشراف',
+    tabModeration: 'الإشراف',
+    moderateMemberLabel: 'إشراف',
+    authModalTitle: 'التحقق من المالك والإدارة',
+    authModalSubheading:
+      'مخصّص لمالك السيرفر والمشرفين المعتمدين فقط. لا تظهر أي أدوات إشراف للزوار.',
+    authDiscordSignIn: 'تسجيل الدخول عبر ديسكورد',
+    authDiscordConnecting: 'بانتظار التحقق من ديسكورد…',
+    authDiscordUnavailable: 'تسجيل ديسكورد OAuth غير مُعد بعد (DISCORD_CLIENT_ID / SECRET).',
+    authPasskeyToggle: 'أو الدخول عبر رمز المالك السري',
+    authPasskeyLabel: 'رمز المالك السري',
+    authPasskeyPlaceholder: 'أدخل رمز المالك…',
+    authPasskeySubmit: 'فتح لوحة الإشراف',
+    authClaimTitle: 'إعداد رمز المالك لأول مرة',
+    authClaimHint:
+      'عيّن رمزاً سرياً (8 أحرف على الأقل) لقفل لوحة الإشراف للمالك فقط حتى يتم ربط ديسكورد OAuth.',
+    authClaimPlaceholder: 'أنشئ رمز المالك (8+ أحرف)…',
+    authClaimSubmit: 'اعتماد صلاحية المالك',
+    authSignedInAs: (displayName, roleLabel) => `تم التحقق: ${displayName} · ${roleLabel}`,
+    authDeniedMessage:
+      'تم توثيق حسابك في ديسكورد، لكن لوحة الإشراف متاحة حصراً لمالك السيرفر أو حاملي رتبة Administrator.',
+    authRoleOwner: 'مالك السيرفر',
+    authRoleAdmin: 'مشرف عام',
+    authRolePasskey: 'رمز المالك',
+    authOpenModDesk: 'فتح لوحة الإشراف',
+    authSignOut: 'تسجيل الخروج',
+    modHeading: 'لوحة الإشراف والتحكم',
+    modSubheading:
+      'تنفيذ كتم الصوت أو الصمم أو التايم أوت أو الطرد والحظر وإدارة القائمة السوداء مباشرة عبر الويب.',
+    modBotMissingWarning:
+      'أضف DISCORD_BOT_TOKEN و DISCORD_GUILD_ID في الإعدادات لتطبيق الأوامر مباشرة على ديسكورد. تبقى القائمة السوداء محفوظة محلياً.',
+    modRefreshLabel: 'تحديث الحالة',
+    modMetricLiveVoice: 'في الفويس',
+    modMetricTimedOut: 'تايم أوت',
+    modMetricBans: 'المحظورون',
+    modMetricBlacklist: 'القائمة السوداء',
+    modSubActions: 'مركز الإجراءات',
+    modSubBlacklist: 'القائمة السوداء والحظر',
+    modSubAudit: 'سجل الإجراءات',
+    modSelectTargetHeading: 'اختر عضواً أو أدخل معرّف ديسكورد',
+    modSearchMembersPlaceholder: 'ابحث بالاسم أو المعرّف أو ID…',
+    modDirectIdPlaceholder: 'ألصق معرّف ديسكورد (17–20 رقماً)…',
+    modUseIdButton: 'استهداف ID',
+    modReasonLabel: 'سبب الإجراء (يظهر في سجل ديسكورد)',
+    modReasonPlaceholder: 'سبب اختياري يُسجل في Audit Log…',
+    modVoiceGroupLabel: 'التحكم بالصوتيات (الفويس)',
+    modVoiceMute: 'كتم المايك (Mute)',
+    modVoiceUnmute: 'فك الكتم',
+    modVoiceDeafen: 'صمم صوتي (Deafen)',
+    modVoiceUndeafen: 'فك الصمم',
+    modVoiceStatusInVc: (channel) => `متصل في روم: ${channel}`,
+    modVoiceStatusOffline: 'غير متصل بروم صوتي (يشترط ديسكورد وجوده في الفويس للـ Mute/Deafen)',
+    modTimeoutGroupLabel: 'التايم أوت المؤقت (Timeout)',
+    modTimeout5m: '5 د',
+    modTimeout10m: '10 د',
+    modTimeout1h: '1 س',
+    modTimeout1d: 'يوم',
+    modTimeout7d: '7 أيام',
+    modTimeoutClear: 'إزالة التايم أوت',
+    modTimedOutUntil: (timeStr) => `في تايم أوت حتى ${timeStr}`,
+    modBanishGroupLabel: 'الطرد والحظر النهائي',
+    modKickLabel: 'طرد (Kick)',
+    modBanLabel: 'حظر (Ban)',
+    modConfirmKickLabel: 'تأكيد الطرد',
+    modConfirmBanLabel: 'تأكيد الحظر',
+    modCancelLabel: 'إلغاء',
+    modPurgeLabel: 'حذف الرسائل',
+    modPurgeNone: 'بدون',
+    modPurge1d: '24 ساعة',
+    modPurge7d: '7 أيام',
+    modAlsoBlacklistLabel: 'إضافة للقائمة السوداء الدائمة أيضاً',
+    modProtectedOwnerLabel: 'حساب مالك السيرفر محمي من الطرد والحظر والقائمة السوداء.',
+    modBlacklistAddHeading: 'إضافة معرّف ديسكورد للقائمة السوداء',
+    modBlacklistIdPlaceholder: 'معرّف ديسكورد (17–20 رقماً)…',
+    modBlacklistNamePlaceholder: 'اسم أو يوزر توضيحي (اختياري)…',
+    modBlacklistReasonPlaceholder: 'سبب الإدراج في القائمة السوداء…',
+    modBlacklistBanNowLabel: 'حظر فوري من ديسكورد وتفعيل الحظر التلقائي عند المزامنة',
+    modBlacklistAddBtn: 'إدراج في القائمة السوداء',
+    modBlacklistListHeading: 'سجل القائمة السوداء الدائم',
+    modBlacklistEmpty: 'لا توجد حسابات في القائمة السوداء.',
+    modBlacklistRemoveBtn: 'إزالة',
+    modBlacklistUnbanRemoveBtn: 'فك الحظر وإزالة',
+    modServerBansHeading: 'قائمة المحظورين في السيرفر',
+    modServerBansEmpty: 'لا يوجد محظورون حالياً في سيرفر ديسكورد.',
+    modUnbanBtn: 'فك الحظر',
+    modAuditHeading: 'سجل إجراءات الإشراف',
+    modAuditEmpty: 'لم يتم تنفيذ أي إجراء إشرافي بعد.',
+    modStatusMuted: 'مكتوم',
+    modStatusDeafened: 'أصم',
+    modStatusBlacklisted: 'قائمة سوداء',
   },
 };
 

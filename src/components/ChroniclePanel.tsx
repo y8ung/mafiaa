@@ -1,0 +1,505 @@
+import { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Award, Check, Copy, Mic } from 'lucide-react';
+import { getCopy, type Language } from '../i18n';
+import type { ActivityStats, SyndicateMember } from '../types/roster';
+import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
+import { soundEngine } from '../utils/soundEngine';
+import { AnimatedCounter } from './AnimatedCounter';
+import { triggerHaptic } from './PhysicalControl';
+
+interface ChroniclePanelProps {
+  lang: Language;
+  createdAtIso: string;
+  members: SyndicateMember[];
+  activityStats?: ActivityStats | null;
+  copiedId: string | null;
+  onCopyMember: (member: { id: string; username: string }) => void;
+  onInspectCredential: (member: SyndicateMember) => void;
+}
+
+type TimelineOrder = 'newest' | 'oldest';
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+function formatDate(iso: string | null | undefined, lang: Language): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function getDaysSince(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return 0;
+  return Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
+}
+
+export function ChroniclePanel({
+  lang,
+  createdAtIso,
+  members,
+  activityStats,
+  copiedId,
+  onCopyMember,
+  onInspectCredential,
+}: ChroniclePanelProps) {
+  const copy = getCopy(lang);
+  const isRtl = lang === 'ar';
+  const prefersReducedMotion = useReducedMotion();
+  const [order, setOrder] = useState<TimelineOrder>('oldest');
+
+  const chronologicalMembers = useMemo(() => {
+    const withDates = members
+      .map((m) => ({
+        member: m,
+        joinedMs: m.joinedAt ? Date.parse(m.joinedAt) : Number.NaN,
+      }))
+      .filter((item) => Number.isFinite(item.joinedMs));
+
+    const sortedOldest = [...withDates].sort((a, b) => a.joinedMs - b.joinedMs);
+    const indexed = sortedOldest.map((item, idx) => ({
+      ...item,
+      inductionNumber: idx + 1,
+      daysInFamily: Math.max(0, Math.floor((Date.now() - item.joinedMs) / 86_400_000)),
+    }));
+
+    return order === 'newest' ? [...indexed].reverse() : indexed;
+  }, [members, order]);
+
+  const milestones = useMemo(() => {
+    const withDates = members
+      .filter((m) => m.joinedAt && Number.isFinite(Date.parse(m.joinedAt)))
+      .sort((a, b) => Date.parse(a.joinedAt!) - Date.parse(b.joinedAt!));
+
+    const earliest = withDates[0] ?? null;
+    const newest = withDates[withDates.length - 1] ?? null;
+
+    const topVoice =
+      [...members]
+        .filter(
+          (m) =>
+            (m.voiceMinutesTotal ?? m.voiceMinutesMonth ?? m.voiceMinutesWeek ?? m.voiceMinutesToday ?? 0) >
+            0,
+        )
+        .sort((a, b) => {
+          const bv =
+            b.voiceMinutesTotal ?? b.voiceMinutesMonth ?? b.voiceMinutesWeek ?? b.voiceMinutesToday ?? 0;
+          const av =
+            a.voiceMinutesTotal ?? a.voiceMinutesMonth ?? a.voiceMinutesWeek ?? a.voiceMinutesToday ?? 0;
+          return bv - av;
+        })[0] ?? null;
+
+    const topSpeaker =
+      [...members]
+        .filter(
+          (m) =>
+            (m.messagesTotal ?? m.messagesMonth ?? m.messagesWeek ?? m.messagesToday ?? 0) > 0,
+        )
+        .sort((a, b) => {
+          const bm = b.messagesTotal ?? b.messagesMonth ?? b.messagesWeek ?? b.messagesToday ?? 0;
+          const am = a.messagesTotal ?? a.messagesMonth ?? a.messagesWeek ?? a.messagesToday ?? 0;
+          return bm - am;
+        })[0] ?? null;
+
+    return { earliest, newest, topVoice, topSpeaker };
+  }, [members]);
+
+  const avgTenureDays = useMemo(() => {
+    if (chronologicalMembers.length === 0) return 0;
+    const sum = chronologicalMembers.reduce((acc, item) => acc + item.daysInFamily, 0);
+    return Math.round(sum / chronologicalMembers.length);
+  }, [chronologicalMembers]);
+
+  const totalMessages =
+    activityStats?.totalMessagesTotal ??
+    activityStats?.totalMessagesToday ??
+    members.reduce(
+      (sum, m) => sum + (m.messagesTotal ?? m.messagesMonth ?? m.messagesWeek ?? m.messagesToday ?? 0),
+      0,
+    );
+
+  const totalVoiceMins =
+    activityStats?.totalVoiceMinutesTotal ??
+    activityStats?.totalVoiceMinutesToday ??
+    members.reduce(
+      (sum, m) =>
+        sum +
+        (m.voiceMinutesTotal ??
+          m.voiceMinutesMonth ??
+          m.voiceMinutesWeek ??
+          m.voiceMinutesToday ??
+          0),
+      0,
+    );
+
+  const milestoneCards = [
+    milestones.earliest && {
+      key: 'earliest',
+      kicker: copy.chronicleMilestoneFounding,
+      member: milestones.earliest,
+      detail: formatDate(milestones.earliest.joinedAt, lang),
+    },
+    milestones.newest &&
+      milestones.newest.id !== milestones.earliest?.id && {
+        key: 'newest',
+        kicker: copy.chronicleMilestoneNewest,
+        member: milestones.newest,
+        detail: formatDate(milestones.newest.joinedAt, lang),
+      },
+    milestones.topSpeaker && {
+      key: 'speaker',
+      kicker: copy.chronicleMilestoneSpeaker,
+      member: milestones.topSpeaker,
+      detail: copy.msgsCount(
+        milestones.topSpeaker.messagesTotal ??
+          milestones.topSpeaker.messagesMonth ??
+          milestones.topSpeaker.messagesWeek ??
+          milestones.topSpeaker.messagesToday ??
+          0,
+      ),
+    },
+    milestones.topVoice && {
+      key: 'voice',
+      kicker: copy.chronicleMilestoneVoice,
+      member: milestones.topVoice,
+      detail: formatVoiceDuration(
+        milestones.topVoice.voiceMinutesTotal ??
+          milestones.topVoice.voiceMinutesMonth ??
+          milestones.topVoice.voiceMinutesWeek ??
+          milestones.topVoice.voiceMinutesToday ??
+          0,
+        lang,
+      ),
+    },
+  ].filter(Boolean) as Array<{
+    key: string;
+    kicker: string;
+    member: SyndicateMember;
+    detail: string;
+  }>;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      className="py-6"
+    >
+      <div className="border-b border-neutral-200 pb-5 dark:border-neutral-800">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-neutral-950 text-balance dark:text-white sm:text-3xl">
+              {copy.chronicleHeading}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
+              {copy.chronicleSubheading}
+            </p>
+          </div>
+        </div>
+
+        {/* 4-column museum KPI strip */}
+        <dl className="mt-4 grid grid-cols-2 gap-y-4 border-y border-neutral-200/95 py-3.5 dark:border-neutral-800 sm:mt-5 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-neutral-200/95 sm:py-4 sm:dark:divide-neutral-800">
+          <div className="px-2 text-center sm:px-3">
+            <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
+              {copy.chronicleFoundedLabel}
+            </dt>
+            <dd className="mt-1 font-display text-xl font-semibold text-neutral-950 tabular-nums dark:text-white sm:text-2xl">
+              {formatDate(createdAtIso, lang)}
+            </dd>
+            <dd className="mt-0.5 font-mono text-[10px] text-neutral-600 tabular-nums dark:text-neutral-400">
+              {copy.daysTenureLabel(getDaysSince(createdAtIso))}
+            </dd>
+          </div>
+
+          <div className="px-2 text-center sm:px-3">
+            <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
+              {copy.chronicleSwornLabel}
+            </dt>
+            <dd className="mt-1 font-display text-2xl font-semibold text-neutral-950 tabular-nums dark:text-white sm:text-3xl">
+              <AnimatedCounter value={members.length} />
+            </dd>
+          </div>
+
+          <div className="px-2 text-center sm:px-3">
+            <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
+              {copy.chronicleAvgTenureLabel}
+            </dt>
+            <dd className="mt-1 font-display text-2xl font-semibold text-neutral-950 tabular-nums dark:text-white sm:text-3xl">
+              <AnimatedCounter value={avgTenureDays} />
+              <span className="ms-1 font-mono text-xs font-normal text-neutral-600 dark:text-neutral-400">
+                {lang === 'ar' ? 'ي' : 'd'}
+              </span>
+            </dd>
+          </div>
+
+          <div className="px-2 text-center sm:px-3">
+            <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
+              {copy.chronicleTotalActivityLabel}
+            </dt>
+            <dd className="mt-1 font-display text-2xl font-semibold text-neutral-950 tabular-nums dark:text-white sm:text-3xl">
+              <AnimatedCounter value={Math.round(totalMessages)} />
+            </dd>
+            {totalVoiceMins > 0 && (
+              <dd className="mt-0.5 font-mono text-[10px] text-neutral-600 tabular-nums dark:text-neutral-400">
+                {totalVoiceMins >= 60
+                  ? formatVoiceHoursSummary(totalVoiceMins, lang)
+                  : formatVoiceDuration(totalVoiceMins, lang)}{' '}
+                {lang === 'ar' ? 'فويس' : 'VC'}
+              </dd>
+            )}
+          </div>
+        </dl>
+      </div>
+
+      {/* Key Family Milestones */}
+      {milestoneCards.length > 0 && (
+        <section
+          aria-label="Milestones"
+          className="grid grid-cols-1 gap-3 border-b border-neutral-200 py-5 dark:border-neutral-800 sm:grid-cols-2"
+        >
+          {milestoneCards.map((item) => (
+            <motion.button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                triggerHaptic(7);
+                soundEngine.playCredentialStamp();
+                onInspectCredential(item.member);
+              }}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse') soundEngine.playHoverTick();
+              }}
+              whileHover={prefersReducedMotion ? undefined : { y: -1.5 }}
+              whileTap={{ scale: 0.985 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+              className="group flex cursor-pointer items-center justify-between gap-3 border border-neutral-200/90 bg-neutral-950/[0.015] px-3.5 py-3 text-start transition-colors hover:border-neutral-950/60 hover:bg-neutral-950/[0.035] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-white/[0.015] dark:hover:border-white/50 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                {item.member.avatarUrl ? (
+                  <img
+                    src={item.member.avatarUrl}
+                    alt={item.member.displayName}
+                    referrerPolicy="no-referrer"
+                    className="h-10 w-10 shrink-0 rounded-full border border-neutral-300 object-cover grayscale contrast-125 dark:border-neutral-700"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-neutral-900 bg-neutral-950 font-display text-sm font-semibold text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-950"
+                  >
+                    {getInitials(item.member.displayName)}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+                    {item.kicker}
+                  </p>
+                  <p
+                    dir="auto"
+                    className="mt-0.5 truncate font-display text-lg font-semibold text-neutral-950 dark:text-white"
+                  >
+                    {item.member.displayName}
+                  </p>
+                  <p className="font-mono text-[10.5px] text-neutral-600 tabular-nums dark:text-neutral-400">
+                    {item.member.primaryRole} · {item.detail}
+                  </p>
+                </div>
+              </div>
+
+              <Award
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-hover:text-neutral-950 dark:text-neutral-600 dark:group-hover:text-white"
+              />
+            </motion.button>
+          ))}
+        </section>
+      )}
+
+      {/* Chronological Induction Timeline */}
+      <div className="pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+          <h3 className="font-mono text-[10.5px] tracking-[0.16em] text-neutral-700 uppercase dark:text-neutral-300">
+            {copy.chronicleTimelineHeading}
+          </h3>
+
+          <div
+            role="tablist"
+            aria-label="Chronicle order"
+            className="inline-flex items-center border border-neutral-300 bg-neutral-200/60 p-0.5 dark:border-neutral-800 dark:bg-neutral-900/75"
+          >
+            {(
+              [
+                { id: 'oldest', label: copy.chronicleSortOldest },
+                { id: 'newest', label: copy.chronicleSortNewest },
+              ] as const
+            ).map((opt, idx) => {
+              const selected = order === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => {
+                    if (order !== opt.id) {
+                      triggerHaptic(5);
+                      soundEngine.playBrassDetent(idx);
+                      setOrder(opt.id);
+                    }
+                  }}
+                  className={`relative cursor-pointer px-2.5 py-1.5 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors ${
+                    selected
+                      ? 'text-white dark:text-neutral-950'
+                      : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                  }`}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId="chronicle-order-bg"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {chronologicalMembers.length === 0 ? (
+          <div className="mx-auto max-w-md py-12 text-center">
+            <h4 className="font-display text-2xl font-semibold text-neutral-900 dark:text-neutral-100">
+              {copy.chronicleEmptyTitle}
+            </h4>
+            <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">
+              {copy.chronicleEmptyHint}
+            </p>
+          </div>
+        ) : (
+          <ol className="relative space-y-0 border-s border-neutral-300/90 ps-5 dark:border-neutral-800 sm:ms-3 sm:ps-7">
+            {chronologicalMembers.map(({ member, inductionNumber, daysInFamily }, idx) => {
+              const isCopied = copiedId === member.id;
+              return (
+                <motion.li
+                  key={member.id}
+                  initial={prefersReducedMotion ? false : { opacity: 0, x: isRtl ? 8 : -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{
+                    duration: 0.3,
+                    delay: Math.min(idx * 0.025, 0.35),
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="group relative border-b border-neutral-200/80 py-3.5 last:border-b-0 dark:border-neutral-800/80 sm:py-4"
+                >
+                  {/* Timeline node marker */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-5 h-2 w-2 rounded-full border border-neutral-950 bg-white transition-transform group-hover:scale-125 dark:border-white dark:bg-neutral-950 ${
+                      isRtl ? '-right-[24.5px] sm:-right-[32.5px]' : '-left-[24.5px] sm:-left-[32.5px]'
+                    }`}
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      {member.avatarUrl ? (
+                        <img
+                          src={member.avatarUrl}
+                          alt={member.displayName}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-9 w-9 shrink-0 rounded-full border border-neutral-300 object-cover grayscale contrast-125 dark:border-neutral-700"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-neutral-900 bg-neutral-950 font-display text-xs font-semibold text-white dark:border-neutral-300 dark:bg-white dark:text-neutral-950"
+                        >
+                          {getInitials(member.displayName)}
+                        </span>
+                      )}
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-x-2">
+                          <span className="font-mono text-[10px] tracking-[0.12em] text-neutral-500 uppercase tabular-nums dark:text-neutral-500">
+                            {copy.chronicleInductionIndex(inductionNumber)}
+                          </span>
+                          <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                            ·
+                          </span>
+                          <span className="font-mono text-[10.5px] text-neutral-600 tabular-nums dark:text-neutral-400">
+                            {formatDate(member.joinedAt, lang)}
+                          </span>
+                        </div>
+                        <h4
+                          dir="auto"
+                          className="truncate font-display text-lg font-semibold text-neutral-950 dark:text-white sm:text-xl"
+                        >
+                          {member.displayName}
+                        </h4>
+                        <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-neutral-600 dark:text-neutral-400">
+                          <span dir="auto" className="font-medium uppercase">
+                            {member.primaryRole}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">
+                            {copy.daysTenureLabel(daysInFamily)}
+                          </span>
+                          {member.inVoice && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 font-mono text-neutral-950 dark:text-white">
+                                <Mic className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>{member.voiceChannelName || copy.inVoiceBadge}</span>
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(7);
+                          soundEngine.playCredentialStamp();
+                          onInspectCredential(member);
+                        }}
+                        className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 border border-neutral-300 px-2.5 py-1 font-mono text-[10px] tracking-wider text-neutral-800 uppercase whitespace-nowrap transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+                      >
+                        <Award className="h-3 w-3" aria-hidden="true" />
+                        <span>{copy.issueCredentialLabel}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onCopyMember({ id: member.id, username: member.username })}
+                        aria-label={copy.copyUsernameHint}
+                        title={copy.copyUsernameHint}
+                        className="inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center border border-neutral-300 text-neutral-600 transition-colors hover:border-neutral-950 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-400 dark:hover:border-white dark:hover:text-white dark:focus-visible:outline-white"
+                      >
+                        {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                </motion.li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </motion.div>
+  );
+}

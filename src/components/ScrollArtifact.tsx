@@ -13,14 +13,19 @@ import {
 import {
   ArrowUp,
   ArrowUpRight,
+  Award,
   Bookmark,
   Check,
   ChevronDown,
   Copy,
+  GitBranch,
+  HelpCircle,
+  LayoutList,
   Mic,
   RefreshCw,
   RotateCcw,
   Search,
+  Shield,
   Shuffle,
   X,
   ZoomIn,
@@ -30,13 +35,18 @@ import type { ActivityStats, SyndicateMember } from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
 import { soundEngine } from '../utils/soundEngine';
 import { ArchivalLoupe } from './ArchivalLoupe';
+import { ChroniclePanel } from './ChroniclePanel';
+import { DeskGuideModal } from './DeskGuideModal';
+import { MemberCredentialModal } from './MemberCredentialModal';
+import { ModerationPanel } from './ModerationPanel';
 import { PhysicalButton, PhysicalLink, triggerHaptic } from './PhysicalControl';
 import { RulesPanel } from './RulesPanel';
 import { TopActivePanel } from './TopActivePanel';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
-type ScrollSectionTab = 'roster' | 'active' | 'rules';
+type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'rules' | 'mod';
 type RosterSortMode = 'rank' | 'voice' | 'active';
+type RosterViewMode = 'list' | 'hierarchy';
 
 interface ScrollArtifactProps {
   lang: Language;
@@ -44,6 +54,10 @@ interface ScrollArtifactProps {
   isLoading: boolean;
   isRefreshing?: boolean;
   hasError?: boolean;
+  isAdmin?: boolean;
+  requestedModTick?: number;
+  guildName?: string;
+  createdAtIso?: string;
   syncedAt?: string | null;
   members: SyndicateMember[];
   activityStats?: ActivityStats | null;
@@ -52,6 +66,7 @@ interface ScrollArtifactProps {
   onOpen: () => void;
   onClose: () => void;
   onRefresh?: () => void;
+  onOpenOwnerAuth?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -258,8 +273,13 @@ interface RosterMemberRowProps {
   copyUsernameHint: string;
   expandDetailsLabel: string;
   collapseDetailsLabel: string;
+  issueCredentialLabel: string;
+  isAdmin?: boolean;
+  moderateMemberLabel?: string;
   onCopy: (member: SyndicateMember) => void;
   onToggleExpand: (memberId: string) => void;
+  onInspectCredential: (member: SyndicateMember) => void;
+  onModerate?: (member: SyndicateMember) => void;
 }
 
 function RosterMemberRow({
@@ -286,8 +306,13 @@ function RosterMemberRow({
   copyUsernameHint,
   expandDetailsLabel,
   collapseDetailsLabel,
+  issueCredentialLabel,
+  isAdmin = false,
+  moderateMemberLabel,
   onCopy,
   onToggleExpand,
+  onInspectCredential,
+  onModerate,
 }: RosterMemberRowProps) {
   const rowRef = useRef<HTMLButtonElement | null>(null);
   const didSwipeRef = useRef(false);
@@ -730,6 +755,34 @@ function RosterMemberRow({
                     </button>
                   </dd>
                 </div>
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(8);
+                      soundEngine.playCredentialStamp();
+                      onInspectCredential(member);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 border border-neutral-300 px-2.5 py-1 font-mono text-[10px] tracking-wider text-neutral-800 uppercase transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+                  >
+                    <Award className="h-3 w-3" aria-hidden="true" />
+                    <span>{issueCredentialLabel}</span>
+                  </button>
+                  {isAdmin && onModerate && moderateMemberLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(8);
+                        soundEngine.playTapDetent();
+                        onModerate(member);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 border border-neutral-900 bg-neutral-950 px-2.5 py-1 font-mono text-[10px] tracking-wider text-white uppercase transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-white dark:bg-white dark:text-neutral-950 dark:focus-visible:outline-white"
+                    >
+                      <Shield className="h-3 w-3" aria-hidden="true" />
+                      <span>{moderateMemberLabel}</span>
+                    </button>
+                  )}
+                </div>
               </dl>
             </motion.div>
           </motion.div>
@@ -745,6 +798,10 @@ export function ScrollArtifact({
   isLoading,
   isRefreshing = false,
   hasError = false,
+  isAdmin = false,
+  requestedModTick = 0,
+  guildName = 'Mafia Family',
+  createdAtIso = '2026-12-09T20:41:23.758Z',
   syncedAt = null,
   members,
   activityStats = null,
@@ -753,14 +810,18 @@ export function ScrollArtifact({
   onOpen,
   onClose,
   onRefresh,
+  onOpenOwnerAuth,
 }: ScrollArtifactProps) {
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
   const prefersReducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<ScrollSectionTab>('roster');
+  const [modTargetId, setModTargetId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
+  const [credentialMember, setCredentialMember] = useState<SyndicateMember | null>(null);
+  const [isDeskGuideOpen, setIsDeskGuideOpen] = useState(false);
   const [isLoupeActive, setIsLoupeActive] = useState(false);
   const [savedBookmark, setSavedBookmark] = useState<{ y: number; tab: ScrollSectionTab } | null>(null);
   const [sheetRipples, setSheetRipples] = useState<Array<{ id: number; x: number; y: number }>>([]);
@@ -780,6 +841,8 @@ export function ScrollArtifact({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
   const [rosterSort, setRosterSort] = useState<RosterSortMode>('rank');
+  const [rosterView, setRosterView] = useState<RosterViewMode>('list');
+  const [collapsedTiers, setCollapsedTiers] = useState<Record<string, boolean>>({});
   const [openCycle, setOpenCycle] = useState(0);
   const [sealStamps, setSealStamps] = useState<number>(() => {
     if (typeof window === 'undefined') return 0;
@@ -910,6 +973,18 @@ export function ScrollArtifact({
     rawPlumbPullY,
     rawPlumbPullX,
   ]);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'mod') {
+      setActiveTab('roster');
+    }
+  }, [isAdmin, activeTab]);
+
+  useEffect(() => {
+    if (requestedModTick > 0 && isAdmin) {
+      setActiveTab('mod');
+    }
+  }, [requestedModTick, isAdmin]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -1759,14 +1834,26 @@ export function ScrollArtifact({
   };
 
   const nextChapterTab: ScrollSectionTab =
-    activeTab === 'roster' ? 'active' : activeTab === 'active' ? 'rules' : 'roster';
+    activeTab === 'roster'
+      ? 'active'
+      : activeTab === 'active'
+        ? 'chronicle'
+        : activeTab === 'chronicle'
+          ? 'rules'
+          : activeTab === 'rules' && isAdmin
+            ? 'mod'
+            : 'roster';
 
   const nextChapterLabel =
     nextChapterTab === 'roster'
       ? copy.tabRoster
       : nextChapterTab === 'active'
         ? copy.tabTopActive
-        : copy.tabRules;
+        : nextChapterTab === 'chronicle'
+          ? copy.tabChronicle
+          : nextChapterTab === 'mod'
+            ? copy.tabModeration
+            : copy.tabRules;
 
   const handleAdvanceChapter = () => {
     const next = nextChapterTab;
@@ -2168,6 +2255,15 @@ export function ScrollArtifact({
 
       if (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const lower = e.key.toLowerCase();
+        if (e.key === '?') {
+          e.preventDefault();
+          setIsDeskGuideOpen((prev) => {
+            const next = !prev;
+            soundEngine.playDrawerShift(next);
+            return next;
+          });
+          return;
+        }
         if (lower === 'l') {
           e.preventDefault();
           setIsLoupeActive((prev) => {
@@ -2178,13 +2274,21 @@ export function ScrollArtifact({
           });
           return;
         }
-        if (lower === '1' || lower === '2' || lower === '3') {
+        if (
+          lower === '1' ||
+          lower === '2' ||
+          lower === '3' ||
+          lower === '4' ||
+          (isAdmin && lower === '5')
+        ) {
           e.preventDefault();
-          const tabs: ScrollSectionTab[] = ['roster', 'active', 'rules'];
+          const tabs: ScrollSectionTab[] = isAdmin
+            ? ['roster', 'active', 'chronicle', 'rules', 'mod']
+            : ['roster', 'active', 'chronicle', 'rules'];
           const nextIdx = Number(lower) - 1;
           const prevIdx = tabs.indexOf(activeTab);
           const nextTab = tabs[nextIdx];
-          if (nextTab !== activeTab) {
+          if (nextTab && nextTab !== activeTab) {
             setActiveTab(nextTab);
             triggerHaptic(5);
             soundEngine.playParchmentFlip(nextIdx >= prevIdx);
@@ -2195,6 +2299,9 @@ export function ScrollArtifact({
       }
 
       if (e.key === 'Escape') {
+        if (credentialMember || isDeskGuideOpen) {
+          return;
+        }
         if (isLoupeActive) {
           e.preventDefault();
           soundEngine.playLoupeToggle(false);
@@ -2212,7 +2319,7 @@ export function ScrollArtifact({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, searchQuery, activeTab, isLoupeActive]);
+  }, [isOpen, onClose, searchQuery, activeTab, isLoupeActive, credentialMember, isDeskGuideOpen]);
 
   const distinctRoles = useMemo(() => {
     const seen = new Set<string>();
@@ -2272,6 +2379,21 @@ export function ScrollArtifact({
       return a.rankOrder - b.rankOrder;
     });
   }, [members, searchQuery, selectedRole, rosterSort]);
+
+  const hierarchyTiers = useMemo(() => {
+    const groups = new Map<string, { role: string; minRank: number; members: SyndicateMember[] }>();
+    for (const m of filteredMembers) {
+      const role = m.primaryRole?.trim() || 'Associate';
+      const existing = groups.get(role);
+      if (existing) {
+        existing.members.push(m);
+        if (m.rankOrder < existing.minRank) existing.minRank = m.rankOrder;
+      } else {
+        groups.set(role, { role, minRank: m.rankOrder, members: [m] });
+      }
+    }
+    return Array.from(groups.values()).sort((a, b) => a.minRank - b.minRank);
+  }, [filteredMembers]);
 
   const syncLabel = useMemo(() => {
     void timeTick;
@@ -3263,13 +3385,15 @@ export function ScrollArtifact({
                   </div>
                 )}
 
-                {/* Internal Scroll Section Navigation: Roster / Top Active / Rules */}
+                {/* Internal Scroll Section Navigation: Roster / Top Active / Chronicle / Rules (+ Moderation for Owner/Admin only) */}
                 <div
                   role="tablist"
                   aria-label="Scroll sections"
-                  className="mt-5 flex flex-wrap items-center justify-center gap-4 sm:mt-6 sm:gap-8"
+                  className="mt-5 flex flex-wrap items-center justify-center gap-4 sm:mt-6 sm:gap-7"
                   onKeyDown={(e) => {
-                    const tabs: ScrollSectionTab[] = ['roster', 'active', 'rules'];
+                    const tabs: ScrollSectionTab[] = isAdmin
+                      ? ['roster', 'active', 'chronicle', 'rules', 'mod']
+                      : ['roster', 'active', 'chronicle', 'rules'];
                     const idx = tabs.indexOf(activeTab);
                     const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
                     const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
@@ -3287,18 +3411,29 @@ export function ScrollArtifact({
                     }
                   }}
                 >
-                  {(
-                    [
-                      { id: 'roster', label: copy.tabRoster, liveCount: 0 },
-                      {
-                        id: 'active',
-                        label: copy.tabTopActive,
-                        liveCount: activityStats?.activeInVoiceNow ?? 0,
-                      },
-                      { id: 'rules', label: copy.tabRules, liveCount: 0 },
-                    ] as const
-                  ).map((tab, tabIdx) => {
+                  {([
+                    { id: 'roster', label: copy.tabRoster, liveCount: 0, isMod: false },
+                    {
+                      id: 'active',
+                      label: copy.tabTopActive,
+                      liveCount: activityStats?.activeInVoiceNow ?? 0,
+                      isMod: false,
+                    },
+                    { id: 'chronicle', label: copy.tabChronicle, liveCount: 0, isMod: false },
+                    { id: 'rules', label: copy.tabRules, liveCount: 0, isMod: false },
+                    ...(isAdmin
+                      ? [{ id: 'mod' as const, label: copy.tabModeration, liveCount: 0, isMod: true }]
+                      : []),
+                  ] as Array<{
+                    id: ScrollSectionTab;
+                    label: string;
+                    liveCount: number;
+                    isMod: boolean;
+                  }>).map((tab, tabIdx) => {
                     const selected = activeTab === tab.id;
+                    const tabOrder: ScrollSectionTab[] = isAdmin
+                      ? ['roster', 'active', 'chronicle', 'rules', 'mod']
+                      : ['roster', 'active', 'chronicle', 'rules'];
                     return (
                       <button
                         key={tab.id}
@@ -3308,7 +3443,7 @@ export function ScrollArtifact({
                         aria-selected={selected}
                         onClick={() => {
                           if (activeTab !== tab.id) {
-                            const prevIdx = ['roster', 'active', 'rules'].indexOf(activeTab);
+                            const prevIdx = tabOrder.indexOf(activeTab);
                             setActiveTab(tab.id);
                             triggerHaptic(5);
                             soundEngine.playParchmentFlip(tabIdx >= prevIdx);
@@ -3323,6 +3458,7 @@ export function ScrollArtifact({
                             : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
                         }`}
                       >
+                        {tab.isMod && <Shield className="h-3 w-3" aria-hidden="true" />}
                         <span>{tab.label}</span>
                         {tab.liveCount > 0 && (
                           <span className="inline-flex items-center gap-1 font-mono text-[10px] text-neutral-700 tabular-nums dark:text-neutral-300">
@@ -3356,8 +3492,28 @@ export function ScrollArtifact({
                     copiedId={copiedId}
                     onCopyMember={(m) => void handleCopyUsername(m)}
                   />
+                ) : activeTab === 'chronicle' ? (
+                  <ChroniclePanel
+                    key="panel-chronicle"
+                    lang={lang}
+                    createdAtIso={createdAtIso}
+                    members={members}
+                    activityStats={activityStats}
+                    copiedId={copiedId}
+                    onCopyMember={(m) => void handleCopyUsername(m)}
+                    onInspectCredential={(m) => setCredentialMember(m)}
+                  />
                 ) : activeTab === 'rules' ? (
                   <RulesPanel key="panel-rules" lang={lang} />
+                ) : activeTab === 'mod' && isAdmin ? (
+                  <ModerationPanel
+                    key="panel-mod"
+                    lang={lang}
+                    members={members}
+                    initialTargetId={modTargetId}
+                    onClearInitialTarget={() => setModTargetId(null)}
+                    onRefreshRoster={() => onRefresh?.()}
+                  />
                 ) : (
                   <motion.div
                     key="panel-roster"
@@ -3522,6 +3678,53 @@ export function ScrollArtifact({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-3">
+                            {/* Ledger List vs Command Hierarchy view toggle */}
+                            <div
+                              role="tablist"
+                              aria-label="Roster view"
+                              className="inline-flex items-center border border-neutral-300 bg-neutral-200/60 p-0.5 dark:border-neutral-800 dark:bg-neutral-900/75"
+                            >
+                              {(
+                                [
+                                  { id: 'list', label: copy.viewListLabel, icon: LayoutList },
+                                  { id: 'hierarchy', label: copy.viewHierarchyLabel, icon: GitBranch },
+                                ] as const
+                              ).map((viewOpt, idx) => {
+                                const Icon = viewOpt.icon;
+                                const active = rosterView === viewOpt.id;
+                                return (
+                                  <button
+                                    key={viewOpt.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => {
+                                      if (rosterView !== viewOpt.id) {
+                                        triggerHaptic(5);
+                                        soundEngine.playBrassDetent(idx);
+                                        setRosterView(viewOpt.id);
+                                      }
+                                    }}
+                                    className={`relative inline-flex cursor-pointer items-center gap-1 px-2 py-1 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors ${
+                                      active
+                                        ? 'text-white dark:text-neutral-950'
+                                        : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                                    }`}
+                                  >
+                                    {active && (
+                                      <motion.span
+                                        layoutId="roster-view-bg"
+                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                        className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                                      />
+                                    )}
+                                    <Icon className="relative z-10 h-3 w-3" aria-hidden="true" />
+                                    <span className="relative z-10">{viewOpt.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
                             {filteredMembers.length > 1 && (
                               <button
                                 type="button"
@@ -3532,6 +3735,12 @@ export function ScrollArtifact({
                                   if (!pick) return;
                                   triggerHaptic(10);
                                   soundEngine.playCardDraw();
+                                  if (rosterView === 'hierarchy') {
+                                    setCollapsedTiers((prev) => ({
+                                      ...prev,
+                                      [pick.primaryRole?.trim() || 'Associate']: false,
+                                    }));
+                                  }
                                   setExpandedId(pick.id);
                                   setSpotlightId(pick.id);
                                   window.setTimeout(() => {
@@ -3630,6 +3839,137 @@ export function ScrollArtifact({
                           <span className="relative z-10">{copy.clearFilterLabel}</span>
                         </PhysicalButton>
                       </div>
+                    ) : rosterView === 'hierarchy' ? (
+                      <div className="space-y-6 pt-5 pb-2">
+                        {/* Rank Distribution Strip */}
+                        {hierarchyTiers.length > 1 && (
+                          <div className="border-b border-neutral-200 pb-4 dark:border-neutral-800">
+                            <div className="flex items-center justify-between gap-2 pb-2 font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+                              <span>{copy.rankDistributionLabel}</span>
+                              <span className="tabular-nums">{copy.filteredCountLabel(filteredMembers.length, members.length)}</span>
+                            </div>
+                            <div className="flex h-1.5 w-full overflow-hidden bg-neutral-200 dark:bg-neutral-800">
+                              {hierarchyTiers.map((tier, idx) => {
+                                const pct = (tier.members.length / Math.max(1, filteredMembers.length)) * 100;
+                                const opacityClass =
+                                  idx === 0
+                                    ? 'bg-neutral-950 dark:bg-white'
+                                    : idx === 1
+                                      ? 'bg-neutral-700 dark:bg-neutral-300'
+                                      : idx === 2
+                                        ? 'bg-neutral-500 dark:bg-neutral-500'
+                                        : 'bg-neutral-400 dark:bg-neutral-700';
+                                return (
+                                  <span
+                                    key={tier.role}
+                                    title={`${tier.role} · ${tier.members.length}`}
+                                    style={{ width: `${pct}%` }}
+                                    className={`h-full border-e border-white/60 last:border-e-0 dark:border-neutral-950/60 ${opacityClass}`}
+                                  />
+                                );
+                              })}
+                            </div>
+                            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10.5px] text-neutral-600 dark:text-neutral-400">
+                              {hierarchyTiers.map((tier) => (
+                                <span key={tier.role} className="inline-flex items-center gap-1.5 tabular-nums">
+                                  <span dir="auto" className="text-neutral-900 dark:text-neutral-200">
+                                    {tier.role}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{tier.members.length}</span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {hierarchyTiers.map((tier, tierIdx) => {
+                          const isCollapsed = Boolean(collapsedTiers[tier.role]);
+                          return (
+                            <section key={tier.role} className="border-b border-neutral-200 pb-4 last:border-b-0 dark:border-neutral-800/90">
+                              <button
+                                type="button"
+                                aria-expanded={!isCollapsed}
+                                onClick={() => {
+                                  soundEngine.playDossierFold(isCollapsed);
+                                  triggerHaptic(5);
+                                  setCollapsedTiers((prev) => ({ ...prev, [tier.role]: !isCollapsed }));
+                                }}
+                                className="flex w-full cursor-pointer items-center justify-between gap-3 py-1.5 text-start transition-colors hover:opacity-80"
+                              >
+                                <div className="flex min-w-0 items-baseline gap-2.5">
+                                  <span className="font-mono text-[10.5px] text-neutral-500 tabular-nums dark:text-neutral-500">
+                                    {String(tierIdx + 1).padStart(2, '0')}.
+                                  </span>
+                                  <h3 dir="auto" className="truncate font-display text-xl font-semibold text-neutral-950 dark:text-white sm:text-2xl">
+                                    {tier.role}
+                                  </h3>
+                                  <span className="font-mono text-[10.5px] text-neutral-600 tabular-nums dark:text-neutral-400">
+                                    · {copy.tierMembersCount(tier.members.length)}
+                                  </span>
+                                </div>
+                                <ChevronDown
+                                  aria-hidden="true"
+                                  className={`h-4 w-4 shrink-0 text-neutral-500 transition-transform duration-200 ${
+                                    isCollapsed ? '' : 'rotate-180'
+                                  }`}
+                                />
+                              </button>
+
+                              {!isCollapsed && (
+                                <ul className="mt-1 divide-y divide-neutral-200/80 border-s border-neutral-300/80 ps-3 dark:divide-neutral-800/80 dark:border-neutral-800 sm:ms-3 sm:ps-5">
+                                  {tier.members.map((member, index) => {
+                                    const year = formatYear(member.joinedAt);
+                                    const fullJoinedDate = formatFullDate(member.joinedAt, lang);
+                                    const originalIdx = members.indexOf(member);
+                                    const rankNumber = originalIdx >= 0 ? originalIdx + 1 : index + 1;
+                                    const isLeader = rankNumber === 1 && tierIdx === 0;
+                                    return (
+                                      <RosterMemberRow
+                                        key={member.id}
+                                        member={member}
+                                        lang={lang}
+                                        index={index}
+                                        rankNumber={rankNumber}
+                                        isLeader={isLeader}
+                                        isOpen={isOpen}
+                                        isRtl={isRtl}
+                                        isCopied={copiedId === member.id}
+                                        isExpanded={expandedId === member.id}
+                                        isSpotlighted={spotlightId === member.id}
+                                        sinceText={year ? copy.sinceLabel(year) : ''}
+                                        fullJoinedDate={fullJoinedDate}
+                                        joinedDateLabel={copy.joinedDateLabel}
+                                        ranksLabel={copy.ranksLabel}
+                                        voiceHoursLabel={copy.voiceHoursLabel}
+                                        messagesMetricLabel={copy.messagesMetricLabel}
+                                        msgsTodayCount={copy.msgsTodayCount}
+                                        inVoiceBadge={copy.inVoiceBadge}
+                                        copiedLabel={copy.copiedLabel}
+                                        copiedIdLabel={copy.dossierCopiedIdLabel}
+                                        copyUsernameHint={copy.copyUsernameHint}
+                                        expandDetailsLabel={copy.expandDetailsLabel}
+                                        collapseDetailsLabel={copy.collapseDetailsLabel}
+                                        issueCredentialLabel={copy.issueCredentialLabel}
+                                        isAdmin={isAdmin}
+                                        moderateMemberLabel={copy.moderateMemberLabel}
+                                        onCopy={(m) => void handleCopyUsername(m)}
+                                        onToggleExpand={handleToggleExpand}
+                                        onInspectCredential={(m) => setCredentialMember(m)}
+                                        onModerate={(m) => {
+                                          setModTargetId(m.id);
+                                          setActiveTab('mod');
+                                          soundEngine.playParchmentFlip(true);
+                                        }}
+                                      />
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </section>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <ul className="divide-y divide-neutral-200 pt-2 dark:divide-neutral-800/90">
                         {filteredMembers.map((member, index) => {
@@ -3668,8 +4008,17 @@ export function ScrollArtifact({
                               copyUsernameHint={copy.copyUsernameHint}
                               expandDetailsLabel={copy.expandDetailsLabel}
                               collapseDetailsLabel={copy.collapseDetailsLabel}
+                              issueCredentialLabel={copy.issueCredentialLabel}
+                              isAdmin={isAdmin}
+                              moderateMemberLabel={copy.moderateMemberLabel}
                               onCopy={(m) => void handleCopyUsername(m)}
                               onToggleExpand={handleToggleExpand}
+                              onInspectCredential={(m) => setCredentialMember(m)}
+                              onModerate={(m) => {
+                                setModTargetId(m.id);
+                                setActiveTab('mod');
+                                soundEngine.playParchmentFlip(true);
+                              }}
                             />
                           );
                         })}
@@ -3805,6 +4154,30 @@ export function ScrollArtifact({
                   <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-500">
                     {copy.sealHoldHint}
                   </span>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        soundEngine.playDrawerShift(true);
+                        setIsDeskGuideOpen(true);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase underline decoration-neutral-400/70 underline-offset-4 transition-colors hover:text-neutral-950 dark:text-neutral-400 dark:decoration-neutral-600 dark:hover:text-white"
+                    >
+                      <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                      <span>{copy.deskGuideLabel} · ?</span>
+                    </button>
+                    {onOpenOwnerAuth && (
+                      <button
+                        type="button"
+                        onClick={onOpenOwnerAuth}
+                        className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase underline decoration-neutral-400/70 underline-offset-4 transition-colors hover:text-neutral-950 dark:text-neutral-400 dark:decoration-neutral-600 dark:hover:text-white"
+                      >
+                        <Shield className="h-3 w-3" aria-hidden="true" />
+                        <span>{isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </motion.div>
             </div>
@@ -4036,6 +4409,17 @@ export function ScrollArtifact({
           </motion.div>
         )}
       </AnimatePresence>
+      <MemberCredentialModal
+        member={credentialMember}
+        lang={lang}
+        guildName={guildName}
+        onClose={() => setCredentialMember(null)}
+      />
+      <DeskGuideModal
+        open={isDeskGuideOpen}
+        lang={lang}
+        onClose={() => setIsDeskGuideOpen(false)}
+      />
     </div>
   );
 }

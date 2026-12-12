@@ -1135,6 +1135,61 @@ class ArchivalSoundEngine {
 
     this.playWoodKnock(ctx, dry, wet, t + 0.01, 280 + norm * 120, 0.045, 0.65);
   }
+
+  /** Crisp linen folio slide + heavy embossed seal for issuing an archival credential */
+  public playCredentialStamp(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 145, 0.14, 0.65);
+    this.playWoodKnock(ctx, dry, wet, t + 0.045, 215, 0.1, 0.72);
+    this.playFeltNote(ctx, dry, wet, 293.66, t + 0.03, 0.55, 0.042);
+    this.playFeltNote(ctx, dry, wet, 440.0, t + 0.08, 0.62, 0.032);
+  }
+
+  /** Subtle felt-table shift when opening or closing a modal sheet */
+  public playDrawerShift(open = true): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, open ? 180 : 132, 0.075, 0.45);
+    this.playFeltNote(ctx, dry, wet, open ? 392.0 : 293.66, t + 0.015, 0.34, 0.025);
+  }
+
+  /** Crisp oak gavel / brass latch confirmation for moderation actions */
+  public playGavelStrike(heavy = false): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, heavy ? 98 : 162, heavy ? 0.2 : 0.12, heavy ? 0.68 : 0.55);
+    if (heavy) {
+      this.playWoodKnock(ctx, dry, wet, t + 0.065, 134, 0.14, 0.52);
+      this.playFeltNote(ctx, dry, wet, 146.83, t + 0.02, 0.56, 0.042);
+    } else {
+      this.playFeltNote(ctx, dry, wet, 329.63, t + 0.015, 0.3, 0.028);
+    }
+  }
+
+  /** Brass lock release + warm two-note chime when Owner signs in */
+  public playAccessGranted(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 220, 0.1, 0.72);
+    this.playFeltNote(ctx, dry, wet, 440.0, t + 0.03, 0.42, 0.038);
+    this.playFeltNote(ctx, dry, wet, 659.25, t + 0.1, 0.52, 0.036);
+  }
 }
 
 export const soundEngine = new ArchivalSoundEngine();

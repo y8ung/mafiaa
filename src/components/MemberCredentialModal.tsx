@@ -1,0 +1,578 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Check, Copy, Download, X } from 'lucide-react';
+import { getCopy, type Language } from '../i18n';
+import type { SyndicateMember } from '../types/roster';
+import { formatVoiceDuration } from '../utils/formatVoice';
+import { soundEngine } from '../utils/soundEngine';
+import { PhysicalButton, triggerHaptic } from './PhysicalControl';
+import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
+
+interface MemberCredentialModalProps {
+  member: SyndicateMember | null;
+  lang: Language;
+  guildName?: string;
+  onClose: () => void;
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+function formatDate(iso: string | null, lang: Language): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function getDaysSince(iso: string | null): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return 0;
+  return Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
+}
+
+function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+export function MemberCredentialModal({
+  member,
+  lang,
+  guildName = 'Mafia Family',
+  onClose,
+}: MemberCredentialModalProps) {
+  const copy = getCopy(lang);
+  const prefersReducedMotion = useReducedMotion();
+  const [paperTheme, setPaperTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
+      return 'dark';
+    }
+    return 'light';
+  });
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  useEffect(() => {
+    if (!member) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        soundEngine.playDrawerShift(false);
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [member, onClose]);
+
+  if (typeof document === 'undefined') return null;
+
+  const accessionNumber = member ? `ACC. ${member.id.slice(-8)}` : '';
+  const totalMsgs = member
+    ? member.messagesTotal ?? member.messagesMonth ?? member.messagesWeek ?? member.messagesToday ?? 0
+    : 0;
+  const totalVoiceMins = member
+    ? member.voiceMinutesTotal ??
+      member.voiceMinutesMonth ??
+      member.voiceMinutesWeek ??
+      member.voiceMinutesToday ??
+      0
+    : 0;
+  const tenureDays = member ? getDaysSince(member.joinedAt) : 0;
+
+  const handleCopySummary = async () => {
+    if (!member) return;
+    const lines = [
+      `${copy.title} — ${copy.credentialTitle}`,
+      `${accessionNumber}`,
+      `${member.displayName} (@${member.username})`,
+      `${copy.ranksLabel}: ${member.roles.length > 0 ? member.roles.join(' · ') : member.primaryRole}`,
+      `${copy.joinedDateLabel}: ${formatDate(member.joinedAt, lang)} (${copy.daysTenureLabel(tenureDays)})`,
+      `${copy.credentialMessagesLabel}: ${totalMsgs.toLocaleString()} · ${copy.credentialVoiceLabel}: ${formatVoiceDuration(totalVoiceMins, lang)}`,
+    ].join('\n');
+
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(lines);
+      ok = true;
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = lines;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        ok = document.execCommand('copy');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    if (ok) {
+      triggerHaptic(8);
+      soundEngine.playCopyChime();
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 1800);
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (!member || isDownloading) return;
+    setIsDownloading(true);
+    triggerHaptic(12);
+    soundEngine.playWaxSealPress();
+
+    try {
+      const width = 1200;
+      const height = 740;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const isDark = paperTheme === 'dark';
+      const bg = isDark ? '#0d0d10' : '#fbfaf6';
+      const fg = isDark ? '#f5f5f4' : '#0a0a0a';
+      const muted = isDark ? '#a3a3a3' : '#525252';
+      const hairline = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(10,10,10,0.16)';
+      const border = isDark ? 'rgba(255,255,255,0.34)' : 'rgba(10,10,10,0.34)';
+
+      // Background surface
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle ruled ledger lines
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.03)' : 'rgba(10,10,10,0.03)';
+      ctx.lineWidth = 1;
+      for (let y = 40; y < height; y += 36) {
+        ctx.beginPath();
+        ctx.moveTo(40, y);
+        ctx.lineTo(width - 40, y);
+        ctx.stroke();
+      }
+
+      // Outer double frame
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(32, 32, width - 64, height - 64);
+
+      ctx.strokeStyle = hairline;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(46, 46, width - 92, height - 92);
+
+      // Header metadata
+      ctx.fillStyle = muted;
+      ctx.font = '500 18px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${guildName.toUpperCase()}  ·  MAFIAREGISTRY`, 78, 96);
+
+      ctx.textAlign = 'right';
+      ctx.fillText(accessionNumber, width - 78, 96);
+
+      // Divider
+      ctx.strokeStyle = hairline;
+      ctx.beginPath();
+      ctx.moveTo(78, 122);
+      ctx.lineTo(width - 78, 122);
+      ctx.stroke();
+
+      // Avatar or monogram circle
+      const avatarX = 166;
+      const avatarY = 262;
+      const avatarR = 82;
+      const avatarImg = member.avatarUrl ? await loadImageSafe(member.avatarUrl) : null;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(avatarX, avatarY, avatarR, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+
+      if (avatarImg) {
+        ctx.filter = 'grayscale(100%) contrast(118%)';
+        ctx.drawImage(avatarImg, avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+      } else {
+        ctx.fillStyle = fg;
+        ctx.fillRect(avatarX - avatarR, avatarY - avatarR, avatarR * 2, avatarR * 2);
+        ctx.fillStyle = bg;
+        ctx.font = '600 54px "Cormorant Garamond", Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(getInitials(member.displayName), avatarX, avatarY + 2);
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(avatarX, avatarY, avatarR + 6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Member Identity
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = muted;
+      ctx.font = '500 17px "IBM Plex Mono", monospace';
+      ctx.fillText(member.primaryRole.toUpperCase(), 292, 206);
+
+      ctx.fillStyle = fg;
+      ctx.font = '600 56px "Cormorant Garamond", Georgia, serif';
+      const displayTitle =
+        member.displayName.length > 26
+          ? `${member.displayName.slice(0, 25)}…`
+          : member.displayName;
+      ctx.fillText(displayTitle, 292, 272);
+
+      ctx.fillStyle = muted;
+      ctx.font = '400 22px "IBM Plex Mono", monospace';
+      ctx.fillText(`@${member.username}`, 292, 314);
+
+      if (member.roles.length > 0) {
+        ctx.fillStyle = muted;
+        ctx.font = '400 18px "Plus Jakarta Sans", sans-serif';
+        const rolesLine = member.roles.slice(0, 5).join('  ·  ');
+        ctx.fillText(rolesLine, 292, 354);
+      }
+
+      // Metrics strip divider
+      ctx.strokeStyle = hairline;
+      ctx.beginPath();
+      ctx.moveTo(78, 412);
+      ctx.lineTo(width - 78, 412);
+      ctx.stroke();
+
+      const statsCols = [
+        { label: copy.joinedDateLabel.toUpperCase(), val: formatDate(member.joinedAt, 'en') },
+        { label: copy.credentialTenureLabel.toUpperCase(), val: `${tenureDays} DAYS` },
+        { label: copy.credentialMessagesLabel.toUpperCase(), val: totalMsgs.toLocaleString() },
+        { label: copy.credentialVoiceLabel.toUpperCase(), val: formatVoiceDuration(totalVoiceMins, 'en') },
+      ];
+
+      const colW = (width - 156) / 4;
+      statsCols.forEach((col, i) => {
+        const cx = 78 + colW * i;
+        ctx.fillStyle = muted;
+        ctx.font = '500 15px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(col.label, cx, 460);
+
+        ctx.fillStyle = fg;
+        ctx.font = '600 32px "Cormorant Garamond", Georgia, serif';
+        ctx.fillText(col.val, cx, 504);
+
+        if (i < 3) {
+          ctx.strokeStyle = hairline;
+          ctx.beginPath();
+          ctx.moveTo(cx + colW - 24, 434);
+          ctx.lineTo(cx + colW - 24, 520);
+          ctx.stroke();
+        }
+      });
+
+      ctx.strokeStyle = hairline;
+      ctx.beginPath();
+      ctx.moveTo(78, 548);
+      ctx.lineTo(width - 78, 548);
+      ctx.stroke();
+
+      // Wax Seal Stamp in bottom right
+      const sealImg = await loadImageSafe(fedoraSeal);
+      const sealX = width - 152;
+      const sealY = 618;
+      const sealR = 52;
+      if (sealImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(sealX, sealY, sealR, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.filter = 'grayscale(100%) contrast(125%)';
+        ctx.drawImage(sealImg, sealX - sealR, sealY - sealR, sealR * 2, sealR * 2);
+        ctx.restore();
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sealX, sealY, sealR + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Footer signature & ID
+      ctx.fillStyle = muted;
+      ctx.font = '500 15px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(`DISCORD ID: ${member.id}`, 78, 608);
+      ctx.fillText(copy.credentialSealCaption.toUpperCase(), 78, 638);
+
+      const url = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.download = `mafiaregistry-${member.username || member.id}.png`;
+      link.href = url;
+      link.click();
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  return createPortal(
+    <AnimatePresence>
+      {member && (
+        <motion.div
+          key="credential-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          onClick={() => {
+            soundEngine.playDrawerShift(false);
+            onClose();
+          }}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={copy.credentialTitle}
+        >
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-2xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
+          >
+            {/* Modal Toolbar */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-300/80 pb-3 dark:border-neutral-800">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[10.5px] tracking-[0.16em] text-neutral-700 uppercase dark:text-neutral-300">
+                  {copy.credentialTitle}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="inline-flex border border-neutral-300 p-0.5 dark:border-neutral-700">
+                  {(['light', 'dark'] as const).map((finish) => (
+                    <button
+                      key={finish}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playBrassDetent(finish === 'light' ? 1 : 0);
+                        setPaperTheme(finish);
+                      }}
+                      className={`cursor-pointer px-2 py-1 font-mono text-[10px] tracking-wider uppercase transition-colors ${
+                        paperTheme === finish
+                          ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                          : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                      }`}
+                    >
+                      {finish === 'light' ? copy.credentialPaperLight : copy.credentialPaperDark}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playDrawerShift(false);
+                    onClose();
+                  }}
+                  aria-label={copy.closeModalLabel}
+                  title={copy.closeModalLabel}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-neutral-300 text-neutral-700 transition-colors hover:border-neutral-950 hover:text-neutral-950 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-white dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Archival Credential Specimen */}
+            <div
+              className={`relative border p-5 transition-colors sm:p-7 ${
+                paperTheme === 'dark'
+                  ? 'border-neutral-700 bg-[#0d0d10] text-neutral-100'
+                  : 'border-neutral-300 bg-[#fbfaf6] text-neutral-950'
+              }`}
+            >
+              {/* Hairline corner registration marks */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 left-2 h-2.5 w-2.5 border-t border-l border-current opacity-35"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 right-2 h-2.5 w-2.5 border-t border-r border-current opacity-35"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2 left-2 h-2.5 w-2.5 border-b border-l border-current opacity-35"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2 bottom-2 h-2.5 w-2.5 border-r border-b border-current opacity-35"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-current/15 pb-3 font-mono text-[10px] tracking-[0.16em] uppercase opacity-70">
+                <span>
+                  {guildName} · {copy.title}
+                </span>
+                <span className="tabular-nums">
+                  {copy.credentialAccessionPrefix} {member.id.slice(-8)}
+                </span>
+              </div>
+
+              <div className="mt-5 flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+                {member.avatarUrl ? (
+                  <img
+                    src={member.avatarUrl}
+                    alt={member.displayName}
+                    referrerPolicy="no-referrer"
+                    className="h-20 w-20 shrink-0 rounded-full border border-current/25 object-cover grayscale contrast-125 sm:h-24 sm:w-24"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-full border font-display text-2xl font-semibold sm:h-24 sm:w-24 ${
+                      paperTheme === 'dark'
+                        ? 'border-neutral-300 bg-white text-neutral-950'
+                        : 'border-neutral-900 bg-neutral-950 text-white'
+                    }`}
+                  >
+                    {getInitials(member.displayName)}
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[10.5px] tracking-[0.16em] uppercase opacity-70">
+                    {member.primaryRole}
+                  </p>
+                  <h3
+                    dir="auto"
+                    className="mt-0.5 truncate font-display text-3xl font-semibold tracking-tight sm:text-4xl"
+                  >
+                    {member.displayName}
+                  </h3>
+                  <p dir="ltr" className="mt-0.5 font-mono text-xs opacity-70">
+                    @{member.username}
+                  </p>
+                  {member.roles.length > 0 && (
+                    <p dir="auto" className="mt-2 text-xs opacity-80">
+                      {member.roles.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <dl className="mt-6 grid grid-cols-2 gap-4 border-y border-current/15 py-4 sm:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-current/15">
+                <div className="sm:px-3 sm:first:ps-0">
+                  <dt className="font-mono text-[9.5px] tracking-wider uppercase opacity-65">
+                    {copy.joinedDateLabel}
+                  </dt>
+                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums">
+                    {formatDate(member.joinedAt, lang)}
+                  </dd>
+                </div>
+                <div className="sm:px-3">
+                  <dt className="font-mono text-[9.5px] tracking-wider uppercase opacity-65">
+                    {copy.credentialTenureLabel}
+                  </dt>
+                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums">
+                    {tenureDays} {lang === 'ar' ? 'يوم' : 'days'}
+                  </dd>
+                </div>
+                <div className="sm:px-3">
+                  <dt className="font-mono text-[9.5px] tracking-wider uppercase opacity-65">
+                    {copy.credentialMessagesLabel}
+                  </dt>
+                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums">
+                    {totalMsgs.toLocaleString()}
+                  </dd>
+                </div>
+                <div className="sm:px-3">
+                  <dt className="font-mono text-[9.5px] tracking-wider uppercase opacity-65">
+                    {copy.credentialVoiceLabel}
+                  </dt>
+                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums">
+                    {formatVoiceDuration(totalVoiceMins, lang)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-4 flex items-center justify-between gap-4">
+                <div className="space-y-1 font-mono text-[10px] tracking-wider uppercase opacity-65">
+                  <p className="tabular-nums">ID · {member.id}</p>
+                  <p>{copy.credentialSealCaption}</p>
+                </div>
+
+                <div className="relative h-12 w-12 shrink-0 rounded-full border border-current/30 p-0.5">
+                  <img
+                    src={fedoraSeal}
+                    alt={copy.title}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full rounded-full object-cover grayscale contrast-125"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
+              <PhysicalButton
+                onClick={() => void handleCopySummary()}
+                magneticStrength={2}
+                tiltStrength={6}
+                hapticMs={7}
+                soundMode="none"
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-300 px-4 py-2 font-mono text-[11px] tracking-wider text-neutral-900 uppercase transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950"
+              >
+                {copiedSummary ? (
+                  <>
+                    <Check className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">{copy.copiedLabel}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">{copy.credentialCopySummary}</span>
+                  </>
+                )}
+              </PhysicalButton>
+
+              <PhysicalButton
+                onClick={() => void handleDownloadPng()}
+                disabled={isDownloading}
+                magneticStrength={2.5}
+                tiltStrength={6}
+                hapticMs={10}
+                soundMode="none"
+                className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-950 bg-neutral-950 px-4 py-2 font-mono text-[11px] font-medium tracking-wider text-white uppercase transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:border-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+              >
+                <Download className="relative z-10 h-3.5 w-3.5" />
+                <span className="relative z-10">
+                  {isDownloading ? copy.credentialDownloading : copy.credentialDownloadPng}
+                </span>
+              </PhysicalButton>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}

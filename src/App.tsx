@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Moon, Shield, ShieldCheck, Sun, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ArchivalAtmosphere } from './components/ArchivalAtmosphere';
+import { OwnerAuthModal } from './components/OwnerAuthModal';
 import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
 import { ScrollArtifact } from './components/ScrollArtifact';
 import { ServerChronometer } from './components/ServerChronometer';
 import { getCopy, type Language, type ThemeMode } from './i18n';
-import type { RosterPayload } from './types/roster';
+import type { AuthStatusPayload, RosterPayload } from './types/roster';
 import { soundEngine } from './utils/soundEngine';
 
 const FALLBACK_API_BASE = 'https://mafia-e6uj.onrender.com';
@@ -33,12 +34,24 @@ const EMPTY_ROSTER: RosterPayload = {
   members: [],
 };
 
+const DEFAULT_AUTH_STATUS: AuthStatusPayload = {
+  connected: false,
+  isAdmin: false,
+  user: null,
+  discordOAuthConfigured: false,
+  passcodeConfigured: false,
+  canClaimFirstAdmin: false,
+};
+
 export default function App() {
   const [isOpen, setIsOpen] = useState(false);
   const [roster, setRoster] = useState<RosterPayload>(EMPTY_ROSTER);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatusPayload>(DEFAULT_AUTH_STATUS);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [requestedModTick, setRequestedModTick] = useState(0);
   const [isMuted, setIsMuted] = useState(() => soundEngine.isMuted());
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('mafia-theme') : null;
@@ -131,9 +144,22 @@ export default function App() {
     }
   }, []);
 
+  const fetchAuthStatus = useCallback(async (): Promise<AuthStatusPayload | null> => {
+    try {
+      const res = await fetch('/api/auth/status', { credentials: 'include' });
+      if (!res.ok) return null;
+      const data = (await res.json()) as AuthStatusPayload;
+      setAuthStatus(data);
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     void fetchSyncedMembers();
-  }, [fetchSyncedMembers]);
+    void fetchAuthStatus();
+  }, [fetchSyncedMembers, fetchAuthStatus]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -239,6 +265,31 @@ export default function App() {
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
           className="fixed top-3 right-3 z-40 flex items-center gap-1.5 sm:top-6 sm:right-6 sm:gap-2"
         >
+          <PhysicalButton
+            magneticStrength={1.5}
+            tiltStrength={8}
+            hapticMs={6}
+            soundMode="none"
+            onClick={() => {
+              triggerHaptic(6);
+              soundEngine.playDrawerShift(true);
+              setIsAuthModalOpen(true);
+            }}
+            aria-label={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
+            title={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
+            className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center border shadow-[0_10px_28px_rgba(12,12,10,0.09)] backdrop-blur-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)] dark:focus-visible:outline-white shrink-0 ${
+              authStatus.isAdmin
+                ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-neutral-950'
+                : 'border-neutral-300 bg-white/95 text-neutral-800 hover:border-neutral-950 hover:text-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/88 dark:text-neutral-300 dark:hover:border-neutral-600 dark:hover:text-white'
+            }`}
+          >
+            {authStatus.isAdmin ? (
+              <ShieldCheck className="relative z-10 h-3.5 w-3.5" />
+            ) : (
+              <Shield className="relative z-10 h-3.5 w-3.5 opacity-75" />
+            )}
+          </PhysicalButton>
+
           <PhysicalButton
             magneticStrength={1.5}
             tiltStrength={8}
@@ -380,6 +431,10 @@ export default function App() {
             isLoading={isLoading}
             isRefreshing={isRefreshing}
             hasError={hasError}
+            isAdmin={authStatus.isAdmin}
+            requestedModTick={requestedModTick}
+            guildName={roster.guildName}
+            createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
             syncedAt={roster.syncedAt}
             members={roster.members}
             activityStats={roster.activityStats}
@@ -388,8 +443,28 @@ export default function App() {
             onOpen={handleOpenScroll}
             onClose={handleCloseScroll}
             onRefresh={handleRefresh}
+            onOpenOwnerAuth={() => {
+              triggerHaptic(6);
+              soundEngine.playDrawerShift(true);
+              setIsAuthModalOpen(true);
+            }}
           />
         </main>
+
+        <OwnerAuthModal
+          open={isAuthModalOpen}
+          lang={lang}
+          authStatus={authStatus}
+          onClose={() => setIsAuthModalOpen(false)}
+          onAuthChanged={fetchAuthStatus}
+          onOpenModDesk={() => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            setRequestedModTick((n) => n + 1);
+          }}
+        />
       </div>
     </MotionConfig>
   );

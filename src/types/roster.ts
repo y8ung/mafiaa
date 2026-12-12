@@ -78,3 +78,82 @@ export interface RosterPayload {
   activityStats?: ActivityStats | null;
   members: SyndicateMember[];
 }
+
+export interface AdminSessionUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isAdmin: boolean;
+  adminRole: 'owner' | 'admin' | 'passkey' | 'member';
+  authMethod: 'discord_oauth' | 'passkey';
+}
+
+export interface AuthStatusPayload {
+  connected: boolean;
+  isAdmin: boolean;
+  user: AdminSessionUser | null;
+  discordOAuthConfigured: boolean;
+  passcodeConfigured: boolean;
+  canClaimFirstAdmin: boolean;
+}
+
+export interface MemberModState {
+  inVoice: boolean;
+  voiceChannelName: string | null;
+  serverMuted: boolean;
+  serverDeafened: boolean;
+  communicationDisabledUntil: string | null;
+  isBlacklisted: boolean;
+}
+
+export interface BlacklistEntry {
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  reason: string;
+  addedBy: string;
+  addedAt: string;
+  autoBan: boolean;
+}
+
+export interface DiscordBanItem {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  reason: string | null;
+}
+
+export interface ModAuditEntry {
+  id: string;
+  action:
+    | 'mute'
+    | 'unmute'
+    | 'deafen'
+    | 'undeafen'
+    | 'timeout'
+    | 'untimeout'
+    | 'kick'
+    | 'ban'
+    | 'unban'
+    | 'blacklist_add'
+    | 'blacklist_remove';
+  targetId: string;
+  targetName: string;
+  actorName: string;
+  reason: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface ModOverviewPayload {
+  botConfigured: boolean;
+  guildId: string | null;
+  ownerId: string | null;
+  memberModStates: Record<string, MemberModState>;
+  blacklist: BlacklistEntry[];
+  bans: DiscordBanItem[];
+  bansError: string | null;
+  auditLog: ModAuditEntry[];
+}
