@@ -1441,6 +1441,7 @@ async function startServer() {
     const isPublicReadRoute =
       req.path === '/api/members' ||
       req.path === '/mafia/api/members' ||
+      req.path === '/mafiaa/api/members' ||
       req.path === '/api/discord/status';
     if (isPublicReadRoute) {
       res.setHeader('Access-Control-Allow-Origin', '*');
@@ -2176,7 +2177,7 @@ async function startServer() {
     });
   });
 
-  app.get(['/api/members', '/mafia/api/members'], async (req, res) => {
+  app.get(['/api/members', '/mafia/api/members', '/mafiaa/api/members'], async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
       let roster = await readRoster();
@@ -2412,8 +2413,8 @@ async function startServer() {
     let updated = html
       .replace(/content="\.\/og-banner\.jpg"/g, `content="${ogImageUrl}"`)
       .replace(/"image":\s*"\.\/og-banner\.jpg"/g, `"image": "${ogImageUrl}"`)
-      .replace(/href="(?:\.|\/mafia)?\/favicon\.svg"/g, `href="${origin}/favicon.svg"`)
-      .replace(/href="(?:\.|\/mafia)?\/og-banner\.jpg"/g, `href="${ogImageUrl}"`)
+      .replace(/href="(?:\.|\/mafiaa?)?\/favicon\.svg"/g, `href="${origin}/favicon.svg"`)
+      .replace(/href="(?:\.|\/mafiaa?)?\/og-banner\.jpg"/g, `href="${ogImageUrl}"`)
       .replace(/<meta property="og:url" content="\.\/" \/>/g, `<meta property="og:url" content="${canonicalUrl}" />`);
 
     if (/<link rel="canonical"/i.test(updated)) {
@@ -2453,10 +2454,10 @@ async function startServer() {
     });
   };
 
-  app.get(['/og-banner.jpg', '/mafia/og-banner.jpg'], (req, res, next) =>
+  app.get(['/og-banner.jpg', '/mafia/og-banner.jpg', '/mafiaa/og-banner.jpg'], (req, res, next) =>
     sendPublicOrDistAsset('og-banner.jpg', 'image/jpeg', req, res, next),
   );
-  app.get(['/favicon.svg', '/mafia/favicon.svg'], (req, res, next) =>
+  app.get(['/favicon.svg', '/mafia/favicon.svg', '/mafiaa/favicon.svg'], (req, res, next) =>
     sendPublicOrDistAsset('favicon.svg', 'image/svg+xml', req, res, next),
   );
 
@@ -2469,14 +2470,19 @@ async function startServer() {
 
     app.get('*', async (req, res, next) => {
       const reqPath = req.path;
+      const isPrefixedInternalPath =
+        /^\/mafiaa?(?:\/|$)/.test(reqPath) &&
+        (reqPath.includes('/@') ||
+          reqPath.includes('/src/') ||
+          reqPath.includes('/node_modules/') ||
+          reqPath.includes('/assets/'));
       const isViteOrApiPath =
         reqPath.startsWith('/api/') ||
         reqPath.startsWith('/auth/') ||
         reqPath.startsWith('/@') ||
         reqPath.startsWith('/src/') ||
-        reqPath.startsWith('/mafia/src/') ||
-        reqPath.startsWith('/mafia/@') ||
         reqPath.startsWith('/node_modules/') ||
+        isPrefixedInternalPath ||
         Boolean(path.extname(reqPath));
       if (isViteOrApiPath) {
         next();
@@ -2508,9 +2514,18 @@ async function startServer() {
 
     app.use(vite.middlewares);
   } else {
+    app.use('/mafiaa', express.static(distDir, { index: false }));
     app.use('/mafia', express.static(distDir, { index: false }));
     app.use(express.static(distDir, { index: false }));
     app.get('*', async (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/auth/')) {
+        res.status(404).json({ error: 'Not found' });
+        return;
+      }
+      if (Boolean(path.extname(req.path))) {
+        res.status(404).end();
+        return;
+      }
       try {
         const rawHtml = await fs.readFile(path.resolve(distDir, 'index.html'), 'utf8');
         const finalHtml = injectAbsoluteSocialMeta(rawHtml, req);
