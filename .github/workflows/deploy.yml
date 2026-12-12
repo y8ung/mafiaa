@@ -1,23 +1,29 @@
-name: Deploy to GitHub Pages
+name: Deploy Mafia Website to GitHub Pages
 
 on:
   push:
-    branches: ["main"] # أو الفرع الذي تستخدمه
+    branches: ["main"]
+
+  workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
 jobs:
-  # 1. مهمة البناء ورفع الملفات
-  build:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      # ... خطوات البناء الخاصة بمشروعك (مثل npm install و npm run build) ...
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -25,16 +31,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: './dist' # ضع هنا مسار مجلد الموقع الجاهز
+          path: '.'
 
-  # 2. مهمة النشر (تعتمد على المهمة السابقة)
-  deploy:
-    needs: build # هذا السطر مهم جداً: لا تبدأ النشر قبل انتهاء البناء
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
