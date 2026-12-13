@@ -437,6 +437,7 @@ export default function App() {
             createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
             syncedAt={roster.syncedAt}
             members={roster.members}
+            announcement={roster.announcement ?? null}
             activityStats={roster.activityStats}
             inviteMemberCount={roster.inviteMemberCount}
             inviteOnlineCount={roster.inviteOnlineCount}

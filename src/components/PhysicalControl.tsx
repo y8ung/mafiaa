@@ -14,6 +14,7 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
+import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
 
 export function triggerHaptic(ms = 8) {
@@ -67,7 +68,7 @@ function playSoundForMode(mode: PhysicalSoundMode) {
 
 function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
   const prefersReducedMotion = useReducedMotion();
-  const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
+  const [ripple, setRipple] = useState<LocalRipplePoint | null>(null);
 
   const rawX = useMotionValue(0);
   const rawY = useMotionValue(0);
@@ -85,15 +86,13 @@ function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
 
   const onMove = <T extends HTMLElement>(e: ReactPointerEvent<T>, el: T | null) => {
     if (prefersReducedMotion || !el) return;
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-
-    const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const { xPct, yPct } = getLocalPointerPercent(e, el);
+    const px = xPct / 100;
+    const py = yPct / 100;
     rawX.set(px * 2 - 1);
     rawY.set(py * 2 - 1);
-    sheenX.set(px * 100);
-    sheenY.set(py * 100);
+    sheenX.set(xPct);
+    sheenY.set(yPct);
   };
 
   const onDown = <T extends HTMLElement>(
@@ -106,11 +105,11 @@ function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
     playSoundForMode(soundMode);
     onMove(e, el);
     if (!prefersReducedMotion && el) {
-      const rect = el.getBoundingClientRect();
+      const { xPct, yPct } = getLocalPointerPercent(e, el);
       setRipple({
         id: Date.now() + Math.random(),
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
+        xPct,
+        yPct,
       });
     }
   };
@@ -231,16 +230,20 @@ export function PhysicalButton({
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-active:opacity-100"
       />
       {ripple && (
-        <motion.span
+        <span
           key={ripple.id}
           aria-hidden="true"
-          initial={{ scale: 0, opacity: 0.35 }}
-          animate={{ scale: 2.8, opacity: 0 }}
-          transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-          onAnimationComplete={() => setRipple(null)}
-          style={{ left: ripple.x, top: ripple.y }}
-          className={`pointer-events-none absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full ${rippleClassName}`}
-        />
+          style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
+          className="pointer-events-none absolute h-0 w-0"
+        >
+          <motion.span
+            initial={{ scale: 0, opacity: 0.35 }}
+            animate={{ scale: 2.8, opacity: 0 }}
+            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+            onAnimationComplete={() => setRipple(null)}
+            className={`-mt-8 -ml-8 block h-16 w-16 rounded-full ${rippleClassName}`}
+          />
+        </span>
       )}
       {children}
     </motion.button>
@@ -332,16 +335,20 @@ export function PhysicalLink({
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-active:opacity-100"
       />
       {ripple && (
-        <motion.span
+        <span
           key={ripple.id}
           aria-hidden="true"
-          initial={{ scale: 0, opacity: 0.35 }}
-          animate={{ scale: 3, opacity: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          onAnimationComplete={() => setRipple(null)}
-          style={{ left: ripple.x, top: ripple.y }}
-          className={`pointer-events-none absolute h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full ${rippleClassName}`}
-        />
+          style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
+          className="pointer-events-none absolute h-0 w-0"
+        >
+          <motion.span
+            initial={{ scale: 0, opacity: 0.35 }}
+            animate={{ scale: 3, opacity: 0 }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            onAnimationComplete={() => setRipple(null)}
+            className={`-mt-10 -ml-10 block h-20 w-20 rounded-full ${rippleClassName}`}
+          />
+        </span>
       )}
       {children}
     </motion.a>

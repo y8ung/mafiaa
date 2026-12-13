@@ -271,6 +271,59 @@ interface CopyBundle {
   modStatusMuted: string;
   modStatusDeafened: string;
   modStatusBlacklisted: string;
+  modSubRooms: string;
+  modVcDisconnectBtn: string;
+  modVcMoveLabel: string;
+  modVcMovePlaceholder: string;
+  modVcMoveBtn: string;
+  modNickGroupLabel: string;
+  modNickPlaceholder: string;
+  modNickSaveBtn: string;
+  modNickClearBtn: string;
+  modRolesGroupLabel: string;
+  modRolesEmpty: string;
+  modWarnGroupLabel: string;
+  modWarnSeverityNotice: string;
+  modWarnSeverityStrike: string;
+  modWarnSeverityFinal: string;
+  modWarnReasonPlaceholder: string;
+  modWarnIssueBtn: string;
+  modWarnCountBadge: (count: number) => string;
+  modWarnRevokeBtn: string;
+  modWarnThresholdAlert: (count: number) => string;
+  modBatchToggleLabel: string;
+  modBatchSelectedCount: (count: number) => string;
+  modBatchClearLabel: string;
+  modBatchHeading: string;
+  modBatchMute: string;
+  modBatchUnmute: string;
+  modBatchTimeout10m: string;
+  modBatchTimeout1h: string;
+  modBatchKick: string;
+  modBatchBanBlacklist: string;
+  modBatchConfirmDanger: string;
+  modRoomsHeading: string;
+  modRoomsEmpty: string;
+  modRoomMuteAll: string;
+  modRoomUnmuteAll: string;
+  modRoomActiveCount: (count: number) => string;
+  modDecreeHeading: string;
+  modDecreeHint: string;
+  modDecreeTitlePlaceholder: string;
+  modDecreeBodyPlaceholder: string;
+  modDecreePublishBtn: string;
+  modDecreeClearBtn: string;
+  modAuditFilterAll: string;
+  modAuditFilterVoice: string;
+  modAuditFilterTimeout: string;
+  modAuditFilterExpel: string;
+  modAuditFilterRolesNick: string;
+  modAuditFilterStrikes: string;
+  modAuditFilterDecree: string;
+  modAuditExportJson: string;
+  modStrikesLedgerHeading: string;
+  modStrikesLedgerEmpty: string;
+  decreeBannerKicker: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -600,11 +653,66 @@ const COPY: Record<Language, CopyBundle> = {
     modServerBansHeading: 'Active Discord Server Bans',
     modServerBansEmpty: 'No active bans found on the Discord server.',
     modUnbanBtn: 'Unban',
-    modAuditHeading: 'Web Moderation Audit Log',
+    modAuditHeading: 'Web Moderation Audit & Strike Ledger',
     modAuditEmpty: 'No moderation actions have been recorded yet.',
     modStatusMuted: 'Muted',
     modStatusDeafened: 'Deafened',
     modStatusBlacklisted: 'Blacklisted',
+    modSubRooms: 'Rooms & Decree',
+    modVcDisconnectBtn: 'Disconnect VC',
+    modVcMoveLabel: 'Move to Voice Channel',
+    modVcMovePlaceholder: 'Select destination channel…',
+    modVcMoveBtn: 'Move',
+    modNickGroupLabel: 'Server Nickname & Discord Roles',
+    modNickPlaceholder: 'New server nickname…',
+    modNickSaveBtn: 'Set Nick',
+    modNickClearBtn: 'Reset',
+    modRolesGroupLabel: 'Toggle Discord Roles',
+    modRolesEmpty: 'Connect bot token & guild ID to manage live Discord roles.',
+    modWarnGroupLabel: 'Member Strikes & Warnings',
+    modWarnSeverityNotice: 'Notice',
+    modWarnSeverityStrike: 'Strike',
+    modWarnSeverityFinal: 'Final Warning',
+    modWarnReasonPlaceholder: 'Warning or strike reason…',
+    modWarnIssueBtn: 'Record Strike',
+    modWarnCountBadge: (count) => `${count} ${count === 1 ? 'Strike' : 'Strikes'}`,
+    modWarnRevokeBtn: 'Revoke',
+    modWarnThresholdAlert: (count) =>
+      `${count} active strikes recorded — consider escalating to timeout or ban.`,
+    modBatchToggleLabel: 'Batch Select',
+    modBatchSelectedCount: (count) => `${count} selected`,
+    modBatchClearLabel: 'Clear',
+    modBatchHeading: 'Batch Raid & Multi-Member Enforcement',
+    modBatchMute: 'Mute All',
+    modBatchUnmute: 'Unmute All',
+    modBatchTimeout10m: 'Timeout 10m',
+    modBatchTimeout1h: 'Timeout 1h',
+    modBatchKick: 'Kick Selected',
+    modBatchBanBlacklist: 'Ban & Blacklist',
+    modBatchConfirmDanger: 'Confirm Batch Enforcement',
+    modRoomsHeading: 'Live Discord Voice Rooms',
+    modRoomsEmpty: 'No voice channels found or nobody is currently in voice.',
+    modRoomMuteAll: 'Mute Room',
+    modRoomUnmuteAll: 'Unmute Room',
+    modRoomActiveCount: (count) => `${count} in room`,
+    modDecreeHeading: 'Official Scroll Decree (Public Banner)',
+    modDecreeHint:
+      'Publish an official notice pinned inside the public family scroll for all members and guests.',
+    modDecreeTitlePlaceholder: 'Decree title (e.g. Assembly Tonight · 21:00 UTC)…',
+    modDecreeBodyPlaceholder: 'Message body shown inside the scroll…',
+    modDecreePublishBtn: 'Publish Decree',
+    modDecreeClearBtn: 'Clear Decree',
+    modAuditFilterAll: 'All',
+    modAuditFilterVoice: 'Voice',
+    modAuditFilterTimeout: 'Timeouts',
+    modAuditFilterExpel: 'Kick & Ban',
+    modAuditFilterRolesNick: 'Roles & Nick',
+    modAuditFilterStrikes: 'Strikes',
+    modAuditFilterDecree: 'Decree',
+    modAuditExportJson: 'Export JSON',
+    modStrikesLedgerHeading: 'Active Member Strikes',
+    modStrikesLedgerEmpty: 'No active strikes recorded.',
+    decreeBannerKicker: 'Official Decree',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -931,11 +1039,66 @@ const COPY: Record<Language, CopyBundle> = {
     modServerBansHeading: 'قائمة المحظورين في السيرفر',
     modServerBansEmpty: 'لا يوجد محظورون حالياً في سيرفر ديسكورد.',
     modUnbanBtn: 'فك الحظر',
-    modAuditHeading: 'سجل إجراءات الإشراف',
+    modAuditHeading: 'سجل الإجراءات والإنذارات',
     modAuditEmpty: 'لم يتم تنفيذ أي إجراء إشرافي بعد.',
     modStatusMuted: 'مكتوم',
     modStatusDeafened: 'أصم',
     modStatusBlacklisted: 'قائمة سوداء',
+    modSubRooms: 'الرومات والإعلان',
+    modVcDisconnectBtn: 'طرد من الروم',
+    modVcMoveLabel: 'نقل إلى روم صوتي',
+    modVcMovePlaceholder: 'اختر الروم الصوتي…',
+    modVcMoveBtn: 'نقل',
+    modNickGroupLabel: 'اللقب (Nickname) والرتب',
+    modNickPlaceholder: 'الاسم المستعار الجديد…',
+    modNickSaveBtn: 'حفظ اللقب',
+    modNickClearBtn: 'إعادة ضبط',
+    modRolesGroupLabel: 'تبديل رتب ديسكورد',
+    modRolesEmpty: 'أضف توكن البوت ومعرّف السيرفر لإدارة الرتب مباشرة.',
+    modWarnGroupLabel: 'الإنذارات والمخالفات (Strikes)',
+    modWarnSeverityNotice: 'تنبيه',
+    modWarnSeverityStrike: 'إنذار',
+    modWarnSeverityFinal: 'إنذار أخير',
+    modWarnReasonPlaceholder: 'سبب الإنذار أو المخالفة…',
+    modWarnIssueBtn: 'تسجيل إنذار',
+    modWarnCountBadge: (count) => `${count} ${count === 1 ? 'إنذار' : 'إنذارات'}`,
+    modWarnRevokeBtn: 'إزالة',
+    modWarnThresholdAlert: (count) =>
+      `سُجّل ${count} إنذارات نشطة — يُنصح بتطبيق تايم أوت أو حظر.`,
+    modBatchToggleLabel: 'تحديد متعدد',
+    modBatchSelectedCount: (count) => `${count} محدد`,
+    modBatchClearLabel: 'مسح',
+    modBatchHeading: 'إجراءات جماعية ومكافحة التخريب',
+    modBatchMute: 'كتم الكل',
+    modBatchUnmute: 'فك كتم الكل',
+    modBatchTimeout10m: 'تايم أوت 10د',
+    modBatchTimeout1h: 'تايم أوت 1س',
+    modBatchKick: 'طرد المحددين',
+    modBatchBanBlacklist: 'حظر وقائمة سوداء',
+    modBatchConfirmDanger: 'تأكيد الإجراء الجماعي',
+    modRoomsHeading: 'الرومات الصوتية المباشرة',
+    modRoomsEmpty: 'لا توجد رومات صوتية أو لا يوجد أعضاء متصلون حالياً.',
+    modRoomMuteAll: 'كتم الروم بالكامل',
+    modRoomUnmuteAll: 'فك كتم الروم',
+    modRoomActiveCount: (count) => `${count} في الروم`,
+    modDecreeHeading: 'إعلان رسمي في المخطوطة (مرسوم عام)',
+    modDecreeHint:
+      'انشر تنبيهاً رسمياً يظهر داخل المخطوطة لجميع الأعضاء والزوار.',
+    modDecreeTitlePlaceholder: 'عنوان الإعلان (مثال: اجتماع العائلة الليلة)…',
+    modDecreeBodyPlaceholder: 'نص الرسالة الظاهر في أعلى المخطوطة…',
+    modDecreePublishBtn: 'نشر الإعلان',
+    modDecreeClearBtn: 'إزالة الإعلان',
+    modAuditFilterAll: 'الكل',
+    modAuditFilterVoice: 'الصوتيات',
+    modAuditFilterTimeout: 'تايم أوت',
+    modAuditFilterExpel: 'الطرد والحظر',
+    modAuditFilterRolesNick: 'الرتب والألقاب',
+    modAuditFilterStrikes: 'الإنذارات',
+    modAuditFilterDecree: 'الإعلانات',
+    modAuditExportJson: 'تصدير JSON',
+    modStrikesLedgerHeading: 'الإنذارات النشطة للأعضاء',
+    modStrikesLedgerEmpty: 'لا توجد إنذارات نشطة مسجلة.',
+    decreeBannerKicker: 'مرسوم رسمي',
   },
 };
 

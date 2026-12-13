@@ -20,6 +20,7 @@ import {
 } from './server/oauthHelpers.ts';
 import {
   addBlacklistEntry,
+  addWarningEntry,
   appendModAuditEntry,
   checkPasscodeRateLimit,
   claimInitialAdminPasscode,
@@ -27,21 +28,29 @@ import {
   clearPasscodeFailures,
   discordBanMember,
   discordFetchGuildBans,
+  discordFetchGuildRoles,
+  discordFetchGuildVoiceChannels,
   discordKickMember,
   discordPatchMember,
+  discordSetMemberRole,
   discordUnbanMember,
   getBlacklistEntries,
   getDiscordBotConfig,
   getGuildOwnerId,
   getModAuditLog,
   getPasscodeAuthCapabilities,
+  getServerAnnouncement,
+  getWarningEntries,
   isUserBlacklisted,
   isValidDiscordSnowflake,
   loadModerationStores,
   recordPasscodeFailure,
   removeBlacklistEntry,
+  removeWarningEntry,
+  setServerAnnouncement,
   verifyDiscordUserAdmin,
   verifyPasscode,
+  type ServerAnnouncement,
 } from './server/moderation.ts';
 
 export interface SyndicateMember {
@@ -119,6 +128,7 @@ export interface RosterPayload {
   syncSource: 'discord_api' | 'bot_webhook' | 'none';
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
+  announcement?: ServerAnnouncement | null;
   activityStats?: ActivityStats | null;
   members: SyndicateMember[];
 }
@@ -1757,22 +1767,32 @@ async function startServer() {
 
   app.get('/api/mod/overview', requireAdminSession, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const [roster, bansResult, ownerId] = await Promise.all([
+    const [roster, bansResult, ownerId, roles, voiceChannels] = await Promise.all([
       readRoster(),
       discordFetchGuildBans(),
       getGuildOwnerId(),
+      discordFetchGuildRoles(),
+      discordFetchGuildVoiceChannels(),
     ]);
     const botCfg = getDiscordBotConfig();
+    const warnings = getWarningEntries();
+
+    const warningCounts = new Map<string, number>();
+    for (const w of warnings) {
+      warningCounts.set(w.userId, (warningCounts.get(w.userId) ?? 0) + 1);
+    }
 
     const memberModStates: Record<
       string,
       {
         inVoice: boolean;
+        voiceChannelId: string | null;
         voiceChannelName: string | null;
         serverMuted: boolean;
         serverDeafened: boolean;
         communicationDisabledUntil: string | null;
         isBlacklisted: boolean;
+        warningCount: number;
       }
     > = {};
 
@@ -1786,11 +1806,13 @@ async function startServer() {
           : null;
       memberModStates[m.id] = {
         inVoice: Boolean(voice || m.inVoice),
+        voiceChannelId: voice?.channelId ?? null,
         voiceChannelName: voice?.channelName ?? m.voiceChannelName ?? null,
         serverMuted: Boolean(voice?.serverMuted ?? cached?.serverMuted),
         serverDeafened: Boolean(voice?.serverDeafened ?? cached?.serverDeafened),
         communicationDisabledUntil: activeTimeout,
         isBlacklisted: isUserBlacklisted(m.id),
+        warningCount: warningCounts.get(m.id) ?? 0,
       };
     }
 
@@ -1799,6 +1821,10 @@ async function startServer() {
       guildId: botCfg?.guildId ?? roster.guildId ?? null,
       ownerId,
       memberModStates,
+      roles,
+      voiceChannels,
+      warnings,
+      announcement: getServerAnnouncement(),
       blacklist: getBlacklistEntries(),
       bans: bansResult.bans,
       bansError: bansResult.error,
@@ -2162,6 +2188,444 @@ async function startServer() {
     res.json({ ok: true, unbannedInDiscord });
   });
 
+  app.post('/api/mod/member/:userId/vc-control', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const userId = req.params['userId'] || '';
+    if (!isValidDiscordSnowflake(userId)) {
+      res.status(400).json({ error: 'Invalid Discord user ID.' });
+      return;
+    }
+
+    const action = req.body?.action === 'move' ? 'move' : req.body?.action === 'disconnect' ? 'disconnect' : null;
+    if (!action) {
+      res.status(400).json({ error: 'Specify vc-control action (disconnect or move).' });
+      return;
+    }
+
+    const channelId = cleanModText(req.body?.channelId, 32);
+    if (action === 'move' && !isValidDiscordSnowflake(channelId)) {
+      res.status(400).json({ error: 'Valid destination Voice Channel ID is required.' });
+      return;
+    }
+
+    const reason = cleanModText(req.body?.reason, 280);
+    const channelName =
+      action === 'move'
+        ? cleanModText(req.body?.channelName, 64) || voiceChannelNames.get(channelId) || channelId
+        : null;
+
+    try {
+      await discordPatchMember(
+        userId,
+        { channel_id: action === 'disconnect' ? null : channelId },
+        reason || (action === 'disconnect' ? 'Disconnected from voice via web panel' : `Moved to ${channelName}`),
+      );
+
+      if (action === 'disconnect') {
+        activeVoiceSessions.delete(userId);
+      } else {
+        const existing = activeVoiceSessions.get(userId);
+        if (existing) {
+          existing.channelId = channelId;
+          existing.channelName = channelName;
+        }
+      }
+
+      const targetName = await resolveMemberDisplayName(userId);
+      await appendModAuditEntry({
+        action: action === 'disconnect' ? 'vc_disconnect' : 'vc_move',
+        targetId: userId,
+        targetName,
+        actorName: getActorName(req),
+        reason: reason || null,
+        detail: action === 'disconnect' ? 'Disconnected from voice channel' : `Moved to ${channelName}`,
+      });
+
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update voice channel state.',
+      });
+    }
+  });
+
+  app.post('/api/mod/voice-room/:channelId/mute', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const channelId = req.params['channelId'] || '';
+    if (!isValidDiscordSnowflake(channelId)) {
+      res.status(400).json({ error: 'Invalid Discord voice channel ID.' });
+      return;
+    }
+    const mute = Boolean(req.body?.mute);
+    const reason = cleanModText(req.body?.reason, 280);
+    const ownerId = await getGuildOwnerId();
+    const targets = Array.from(activeVoiceSessions.values()).filter(
+      (s) => s.channelId === channelId && s.userId !== ownerId,
+    );
+
+    if (targets.length === 0) {
+      res.status(400).json({ error: 'No non-owner members currently active in that voice room.' });
+      return;
+    }
+
+    let updatedCount = 0;
+    let lastError: string | null = null;
+    for (const s of targets.slice(0, 30)) {
+      try {
+        await discordPatchMember(
+          s.userId,
+          { mute },
+          reason || (mute ? 'Voice room sweep mute' : 'Voice room sweep unmute'),
+        );
+        s.serverMuted = mute;
+        const prev = memberModStatusMap.get(s.userId) ?? {
+          communicationDisabledUntil: null,
+          serverMuted: false,
+          serverDeafened: false,
+        };
+        memberModStatusMap.set(s.userId, { ...prev, serverMuted: mute });
+        updatedCount += 1;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Update failed';
+      }
+    }
+
+    if (updatedCount === 0 && lastError) {
+      res.status(400).json({ error: lastError });
+      return;
+    }
+
+    const chName = voiceChannelNames.get(channelId) || cleanModText(req.body?.channelName, 64) || channelId;
+    await appendModAuditEntry({
+      action: mute ? 'vc_room_mute' : 'vc_room_unmute',
+      targetId: channelId,
+      targetName: chName,
+      actorName: getActorName(req),
+      reason: reason || null,
+      detail: `${mute ? 'Muted' : 'Unmuted'} ${updatedCount} member(s) in voice room`,
+    });
+
+    res.json({ ok: true, updatedCount, totalTargets: targets.length });
+  });
+
+  app.post('/api/mod/member/:userId/nickname', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const userId = req.params['userId'] || '';
+    if (!isValidDiscordSnowflake(userId)) {
+      res.status(400).json({ error: 'Invalid Discord user ID.' });
+      return;
+    }
+    const rawNick = typeof req.body?.nickname === 'string' ? cleanModText(req.body.nickname, 32) : '';
+    const nickPayload = rawNick.length > 0 ? rawNick : null;
+    const reason = cleanModText(req.body?.reason, 280);
+
+    try {
+      await discordPatchMember(
+        userId,
+        { nick: nickPayload },
+        reason || (nickPayload ? `Nickname set to ${nickPayload}` : 'Nickname cleared via web panel'),
+      );
+
+      const roster = await readRoster();
+      const hit = roster.members.find((m) => m.id === userId);
+      const targetName = hit?.displayName || userId;
+      if (hit) {
+        hit.nickname = nickPayload;
+        hit.displayName = nickPayload || hit.username;
+        await writeRoster(roster);
+      }
+
+      await appendModAuditEntry({
+        action: 'nick_change',
+        targetId: userId,
+        targetName,
+        actorName: getActorName(req),
+        reason: reason || null,
+        detail: nickPayload ? `Nickname -> ${nickPayload}` : 'Nickname cleared',
+      });
+
+      res.json({ ok: true, nickname: nickPayload });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update nickname.',
+      });
+    }
+  });
+
+  app.post('/api/mod/member/:userId/role', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const userId = req.params['userId'] || '';
+    const roleId = cleanModText(req.body?.roleId, 32);
+    if (!isValidDiscordSnowflake(userId) || !isValidDiscordSnowflake(roleId)) {
+      res.status(400).json({ error: 'Valid Discord user ID and role ID are required.' });
+      return;
+    }
+
+    const assign = Boolean(req.body?.assign);
+    const reason = cleanModText(req.body?.reason, 280);
+    const roles = await discordFetchGuildRoles();
+    const matchedRole = roles.find((r) => r.id === roleId);
+    const roleName = matchedRole?.name || cleanModText(req.body?.roleName, 64) || roleId;
+
+    if (!assign) {
+      const guardMsg = await guardTargetIsNotProtected(userId, req);
+      if (guardMsg) {
+        res.status(400).json({ error: guardMsg });
+        return;
+      }
+    }
+
+    try {
+      await discordSetMemberRole(
+        userId,
+        roleId,
+        assign,
+        reason || `${assign ? 'Assigned' : 'Removed'} role ${roleName}`,
+      );
+
+      const roster = await readRoster();
+      const hit = roster.members.find((m) => m.id === userId);
+      if (hit && matchedRole) {
+        if (assign) {
+          if (!hit.roles.includes(matchedRole.name)) {
+            hit.roles = [matchedRole.name, ...hit.roles];
+          }
+        } else {
+          hit.roles = hit.roles.filter((r) => r !== matchedRole.name);
+        }
+        hit.primaryRole = hit.roles[0] || 'Member';
+        await writeRoster(roster);
+      }
+
+      const targetName = hit?.displayName || userId;
+      await appendModAuditEntry({
+        action: assign ? 'role_add' : 'role_remove',
+        targetId: userId,
+        targetName,
+        actorName: getActorName(req),
+        reason: reason || null,
+        detail: `${assign ? '+' : '-'} ${roleName}`,
+      });
+
+      res.json({ ok: true, roleName, assign });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update member role.',
+      });
+    }
+  });
+
+  app.post('/api/mod/member/:userId/warning', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const userId = req.params['userId'] || '';
+    if (!isValidDiscordSnowflake(userId)) {
+      res.status(400).json({ error: 'Invalid Discord user ID.' });
+      return;
+    }
+    const guardMsg = await guardTargetIsNotProtected(userId, req);
+    if (guardMsg) {
+      res.status(400).json({ error: guardMsg });
+      return;
+    }
+
+    const rawSev = req.body?.severity;
+    const severity =
+      rawSev === 'notice' || rawSev === 'final' ? rawSev : 'strike';
+    const reason = cleanModText(req.body?.reason, 280);
+    if (!reason) {
+      res.status(400).json({ error: 'A warning reason is required.' });
+      return;
+    }
+
+    const roster = await readRoster();
+    const hit = roster.members.find((m) => m.id === userId);
+    const displayName = hit?.displayName || cleanModText(req.body?.displayName, 64) || null;
+    const username = hit?.username || null;
+    const actorName = getActorName(req);
+
+    const entry = await addWarningEntry({
+      userId,
+      username,
+      displayName,
+      severity,
+      reason,
+      issuedBy: actorName,
+    });
+
+    await appendModAuditEntry({
+      action: 'warning_add',
+      targetId: userId,
+      targetName: displayName || username || userId,
+      actorName,
+      reason,
+      detail: `Issued ${severity} warning`,
+    });
+
+    res.json({ ok: true, warning: entry });
+  });
+
+  app.delete('/api/mod/warning/:warningId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const warningId = cleanModText(req.params['warningId'], 64);
+    if (!warningId) {
+      res.status(400).json({ error: 'Warning ID is required.' });
+      return;
+    }
+    const removed = await removeWarningEntry(warningId);
+    if (!removed) {
+      res.status(404).json({ error: 'Warning record not found.' });
+      return;
+    }
+
+    await appendModAuditEntry({
+      action: 'warning_remove',
+      targetId: removed.userId,
+      targetName: removed.displayName || removed.username || removed.userId,
+      actorName: getActorName(req),
+      reason: null,
+      detail: `Revoked ${removed.severity} warning`,
+    });
+
+    res.json({ ok: true });
+  });
+
+  app.post('/api/mod/batch', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const rawIds: unknown[] = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+    const userIds: string[] = Array.from(
+      new Set<string>(
+        rawIds.filter(
+          (id): id is string => typeof id === 'string' && isValidDiscordSnowflake(id),
+        ),
+      ),
+    ).slice(0, 25);
+
+    const action = req.body?.action;
+    const validActions = new Set([
+      'mute',
+      'unmute',
+      'timeout_10m',
+      'timeout_1h',
+      'kick',
+      'ban_blacklist',
+    ]);
+    if (userIds.length === 0 || typeof action !== 'string' || !validActions.has(action)) {
+      res.status(400).json({ error: 'Select valid members and a batch action.' });
+      return;
+    }
+
+    const reason = cleanModText(req.body?.reason, 280) || `Batch ${action} via web panel`;
+    const actorName = getActorName(req);
+    const roster = await readRoster();
+    let succeeded = 0;
+    const failed: string[] = [];
+
+    for (const uid of userIds) {
+      const guardMsg = await guardTargetIsNotProtected(uid, req);
+      if (guardMsg) {
+        failed.push(`${uid}: protected`);
+        continue;
+      }
+
+      const member = roster.members.find((m) => m.id === uid);
+      try {
+        if (action === 'mute' || action === 'unmute') {
+          const muteFlag = action === 'mute';
+          await discordPatchMember(uid, { mute: muteFlag }, reason);
+          const voice = activeVoiceSessions.get(uid);
+          if (voice) voice.serverMuted = muteFlag;
+          const prev = memberModStatusMap.get(uid) ?? {
+            communicationDisabledUntil: null,
+            serverMuted: false,
+            serverDeafened: false,
+          };
+          memberModStatusMap.set(uid, { ...prev, serverMuted: muteFlag });
+        } else if (action === 'timeout_10m' || action === 'timeout_1h') {
+          const mins = action === 'timeout_10m' ? 10 : 60;
+          const untilIso = new Date(Date.now() + mins * 60_000).toISOString();
+          await discordPatchMember(uid, { communication_disabled_until: untilIso }, reason);
+          const prev = memberModStatusMap.get(uid) ?? {
+            communicationDisabledUntil: null,
+            serverMuted: false,
+            serverDeafened: false,
+          };
+          memberModStatusMap.set(uid, { ...prev, communicationDisabledUntil: untilIso });
+        } else if (action === 'kick') {
+          await discordKickMember(uid, reason);
+          activeVoiceSessions.delete(uid);
+          roster.members = roster.members.filter((m) => m.id !== uid);
+        } else if (action === 'ban_blacklist') {
+          await discordBanMember(uid, 0, reason);
+          activeVoiceSessions.delete(uid);
+          roster.members = roster.members.filter((m) => m.id !== uid);
+          await addBlacklistEntry({
+            userId: uid,
+            username: member?.username ?? null,
+            displayName: member?.displayName ?? null,
+            reason,
+            addedBy: actorName,
+            addedAt: new Date().toISOString(),
+            autoBan: true,
+          });
+        }
+        succeeded += 1;
+      } catch (err) {
+        failed.push(`${member?.displayName || uid}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+
+    if (action === 'kick' || action === 'ban_blacklist') {
+      await writeRoster(roster);
+    }
+
+    await appendModAuditEntry({
+      action: 'batch_action',
+      targetId: `${userIds.length} targets`,
+      targetName: `${succeeded}/${userIds.length} members`,
+      actorName,
+      reason,
+      detail: `Batch ${action} (${succeeded} ok, ${failed.length} skipped/failed)`,
+    });
+
+    res.json({ ok: true, succeeded, failed });
+  });
+
+  app.post('/api/mod/announcement', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const clear = Boolean(req.body?.clear);
+    const actorName = getActorName(req);
+
+    if (clear) {
+      await setServerAnnouncement(null);
+      await appendModAuditEntry({
+        action: 'announcement_clear',
+        targetId: 'scroll',
+        targetName: 'Registry Decree',
+        actorName,
+        reason: null,
+        detail: 'Cleared public scroll announcement',
+      });
+      res.json({ ok: true, announcement: null });
+      return;
+    }
+
+    const title = cleanModText(req.body?.title, 120);
+    const body = cleanModText(req.body?.body, 400);
+    if (!title && !body) {
+      res.status(400).json({ error: 'Enter a decree title or message.' });
+      return;
+    }
+
+    const saved = await setServerAnnouncement({
+      title: title || 'Official Notice',
+      body,
+      updatedBy: actorName,
+    });
+
+    await appendModAuditEntry({
+      action: 'announcement_set',
+      targetId: 'scroll',
+      targetName: saved?.title || 'Registry Decree',
+      actorName,
+      reason: body || null,
+      detail: 'Published public scroll notice',
+    });
+
+    res.json({ ok: true, announcement: saved });
+  });
+
   app.get('/api/discord/status', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const roster = await readRoster();
@@ -2207,6 +2671,7 @@ async function startServer() {
         createdAt: enriched.createdAt ?? decodeDiscordSnowflakeIso(enriched.guildId),
         inviteMemberCount: inviteStats.memberCount ?? enriched.inviteMemberCount,
         inviteOnlineCount: inviteStats.onlineCount ?? enriched.inviteOnlineCount,
+        announcement: getServerAnnouncement(),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to load roster.';

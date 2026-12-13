@@ -66,6 +66,13 @@ export interface ActivityStats {
   source: 'discord_messages' | 'bot_webhook' | 'none';
 }
 
+export interface ServerAnnouncement {
+  title: string;
+  body: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
 export interface RosterPayload {
   guildId: string | null;
   guildName: string;
@@ -75,6 +82,7 @@ export interface RosterPayload {
   syncSource: 'discord_api' | 'bot_webhook' | 'none';
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
+  announcement?: ServerAnnouncement | null;
   activityStats?: ActivityStats | null;
   members: SyndicateMember[];
 }
@@ -100,11 +108,13 @@ export interface AuthStatusPayload {
 
 export interface MemberModState {
   inVoice: boolean;
+  voiceChannelId?: string | null;
   voiceChannelName: string | null;
   serverMuted: boolean;
   serverDeafened: boolean;
   communicationDisabledUntil: string | null;
   isBlacklisted: boolean;
+  warningCount?: number;
 }
 
 export interface BlacklistEntry {
@@ -117,6 +127,31 @@ export interface BlacklistEntry {
   autoBan: boolean;
 }
 
+export interface ModWarningEntry {
+  id: string;
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  severity: 'notice' | 'strike' | 'final';
+  reason: string;
+  issuedBy: string;
+  issuedAt: string;
+}
+
+export interface DiscordGuildRole {
+  id: string;
+  name: string;
+  position: number;
+  color: number;
+}
+
+export interface DiscordVoiceChannel {
+  id: string;
+  name: string;
+  type: number;
+  position: number;
+}
+
 export interface DiscordBanItem {
   userId: string;
   username: string;
@@ -125,20 +160,34 @@ export interface DiscordBanItem {
   reason: string | null;
 }
 
+export type ModAuditAction =
+  | 'mute'
+  | 'unmute'
+  | 'deafen'
+  | 'undeafen'
+  | 'vc_disconnect'
+  | 'vc_move'
+  | 'vc_room_mute'
+  | 'vc_room_unmute'
+  | 'timeout'
+  | 'untimeout'
+  | 'nick_change'
+  | 'role_add'
+  | 'role_remove'
+  | 'warning_add'
+  | 'warning_remove'
+  | 'batch_action'
+  | 'kick'
+  | 'ban'
+  | 'unban'
+  | 'blacklist_add'
+  | 'blacklist_remove'
+  | 'announcement_set'
+  | 'announcement_clear';
+
 export interface ModAuditEntry {
   id: string;
-  action:
-    | 'mute'
-    | 'unmute'
-    | 'deafen'
-    | 'undeafen'
-    | 'timeout'
-    | 'untimeout'
-    | 'kick'
-    | 'ban'
-    | 'unban'
-    | 'blacklist_add'
-    | 'blacklist_remove';
+  action: ModAuditAction;
   targetId: string;
   targetName: string;
   actorName: string;
@@ -152,6 +201,10 @@ export interface ModOverviewPayload {
   guildId: string | null;
   ownerId: string | null;
   memberModStates: Record<string, MemberModState>;
+  roles: DiscordGuildRole[];
+  voiceChannels: DiscordVoiceChannel[];
+  warnings: ModWarningEntry[];
+  announcement: ServerAnnouncement | null;
   blacklist: BlacklistEntry[];
   bans: DiscordBanItem[];
   bansError: string | null;

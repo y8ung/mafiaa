@@ -12,26 +12,72 @@ export interface BlacklistEntry {
   autoBan: boolean;
 }
 
+export type ModAuditAction =
+  | 'mute'
+  | 'unmute'
+  | 'deafen'
+  | 'undeafen'
+  | 'vc_disconnect'
+  | 'vc_move'
+  | 'vc_room_mute'
+  | 'vc_room_unmute'
+  | 'timeout'
+  | 'untimeout'
+  | 'nick_change'
+  | 'role_add'
+  | 'role_remove'
+  | 'warning_add'
+  | 'warning_remove'
+  | 'batch_action'
+  | 'kick'
+  | 'ban'
+  | 'unban'
+  | 'blacklist_add'
+  | 'blacklist_remove'
+  | 'announcement_set'
+  | 'announcement_clear';
+
 export interface ModAuditEntry {
   id: string;
-  action:
-    | 'mute'
-    | 'unmute'
-    | 'deafen'
-    | 'undeafen'
-    | 'timeout'
-    | 'untimeout'
-    | 'kick'
-    | 'ban'
-    | 'unban'
-    | 'blacklist_add'
-    | 'blacklist_remove';
+  action: ModAuditAction;
   targetId: string;
   targetName: string;
   actorName: string;
   reason: string | null;
   detail: string | null;
   createdAt: string;
+}
+
+export interface ModWarningEntry {
+  id: string;
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  severity: 'notice' | 'strike' | 'final';
+  reason: string;
+  issuedBy: string;
+  issuedAt: string;
+}
+
+export interface ServerAnnouncement {
+  title: string;
+  body: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface DiscordGuildRole {
+  id: string;
+  name: string;
+  position: number;
+  color: number;
+}
+
+export interface DiscordVoiceChannel {
+  id: string;
+  name: string;
+  type: number;
+  position: number;
 }
 
 export interface DiscordBanItem {
@@ -60,16 +106,26 @@ interface ModAuditStore {
   entries: ModAuditEntry[];
 }
 
+interface WarningsStore {
+  updatedAt: string | null;
+  entries: ModWarningEntry[];
+}
+
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const BLACKLIST_FILE = path.resolve(DATA_DIR, 'blacklist.json');
 const AUDIT_FILE = path.resolve(DATA_DIR, 'mod-audit.json');
+const WARNINGS_FILE = path.resolve(DATA_DIR, 'warnings.json');
+const ANNOUNCEMENT_FILE = path.resolve(DATA_DIR, 'announcement.json');
 const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 
 const ADMINISTRATOR_BIT = 0x8n;
 const MAX_AUDIT_ENTRIES = 250;
+const MAX_WARNING_ENTRIES = 500;
 
 let blacklistStore: BlacklistStore = { guildId: null, updatedAt: null, entries: [] };
 let modAuditStore: ModAuditStore = { updatedAt: null, entries: [] };
+let warningsStore: WarningsStore = { updatedAt: null, entries: [] };
+let announcementStore: ServerAnnouncement | null = null;
 let adminAuthStore: AdminAuthStore | null = null;
 let cachedOwnerId: { guildId: string; ownerId: string | null; fetchedAt: number } = {
   guildId: '',
@@ -127,6 +183,31 @@ export async function loadModerationStores(): Promise<void> {
   }
 
   try {
+    const raw = await fs.readFile(WARNINGS_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as WarningsStore;
+    if (parsed && Array.isArray(parsed.entries)) {
+      warningsStore = {
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+        entries: parsed.entries
+          .filter((w) => w && isValidDiscordSnowflake(w.userId))
+          .slice(0, MAX_WARNING_ENTRIES),
+      };
+    }
+  } catch {
+    // No prior warnings
+  }
+
+  try {
+    const raw = await fs.readFile(ANNOUNCEMENT_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as ServerAnnouncement | null;
+    if (parsed && (typeof parsed.title === 'string' || typeof parsed.body === 'string')) {
+      announcementStore = parsed;
+    }
+  } catch {
+    // No prior announcement
+  }
+
+  try {
     const raw = await fs.readFile(ADMIN_AUTH_FILE, 'utf8');
     const parsed = JSON.parse(raw) as AdminAuthStore;
     if (parsed && typeof parsed.salt === 'string' && typeof parsed.passcodeHash === 'string') {
@@ -135,6 +216,55 @@ export async function loadModerationStores(): Promise<void> {
   } catch {
     // No stored admin passkey hash
   }
+}
+
+export function getWarningEntries(): ModWarningEntry[] {
+  return warningsStore.entries;
+}
+
+export async function addWarningEntry(
+  entry: Omit<ModWarningEntry, 'id' | 'issuedAt'>,
+): Promise<ModWarningEntry> {
+  const full: ModWarningEntry = {
+    ...entry,
+    id: crypto.randomUUID(),
+    issuedAt: new Date().toISOString(),
+  };
+  warningsStore.entries = [full, ...warningsStore.entries].slice(0, MAX_WARNING_ENTRIES);
+  warningsStore.updatedAt = full.issuedAt;
+  await writeAtomicJson(WARNINGS_FILE, 'warnings', warningsStore);
+  return full;
+}
+
+export async function removeWarningEntry(warningId: string): Promise<ModWarningEntry | null> {
+  const idx = warningsStore.entries.findIndex((w) => w.id === warningId);
+  if (idx < 0) return null;
+  const [removed] = warningsStore.entries.splice(idx, 1);
+  warningsStore.updatedAt = new Date().toISOString();
+  await writeAtomicJson(WARNINGS_FILE, 'warnings', warningsStore);
+  return removed ?? null;
+}
+
+export function getServerAnnouncement(): ServerAnnouncement | null {
+  return announcementStore;
+}
+
+export async function setServerAnnouncement(
+  next: Omit<ServerAnnouncement, 'updatedAt'> | null,
+): Promise<ServerAnnouncement | null> {
+  if (!next || (!next.title && !next.body)) {
+    announcementStore = null;
+    await writeAtomicJson(ANNOUNCEMENT_FILE, 'announcement', null);
+    return null;
+  }
+  announcementStore = {
+    title: cleanModText(next.title, 120),
+    body: cleanModText(next.body, 400),
+    updatedBy: cleanModText(next.updatedBy, 64) || 'Owner',
+    updatedAt: new Date().toISOString(),
+  };
+  await writeAtomicJson(ANNOUNCEMENT_FILE, 'announcement', announcementStore);
+  return announcementStore;
 }
 
 export function getBlacklistEntries(): BlacklistEntry[] {
@@ -392,10 +522,19 @@ async function parseDiscordError(res: Response, fallback: string): Promise<strin
 
 export async function discordPatchMember(
   userId: string,
-  body: { mute?: boolean; deaf?: boolean; communication_disabled_until?: string | null },
+  body: {
+    mute?: boolean;
+    deaf?: boolean;
+    communication_disabled_until?: string | null;
+    nick?: string | null;
+    channel_id?: string | null;
+  },
   reason?: string,
 ): Promise<void> {
   if (!isValidDiscordSnowflake(userId)) throw new Error('Invalid Discord user ID.');
+  if (body.channel_id && !isValidDiscordSnowflake(body.channel_id)) {
+    throw new Error('Invalid Discord voice channel ID.');
+  }
   const cfg = getDiscordBotConfig();
   if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
 
@@ -406,6 +545,97 @@ export async function discordPatchMember(
   });
   if (!res.ok) {
     throw new Error(await parseDiscordError(res, 'Discord moderation update failed'));
+  }
+}
+
+export async function discordSetMemberRole(
+  userId: string,
+  roleId: string,
+  assign: boolean,
+  reason?: string,
+): Promise<void> {
+  if (!isValidDiscordSnowflake(userId)) throw new Error('Invalid Discord user ID.');
+  if (!isValidDiscordSnowflake(roleId)) throw new Error('Invalid Discord role ID.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(
+    `https://discord.com/api/v10/guilds/${cfg.guildId}/members/${userId}/roles/${roleId}`,
+    {
+      method: assign ? 'PUT' : 'DELETE',
+      headers: buildDiscordHeaders(cfg.token, reason),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      await parseDiscordError(
+        res,
+        assign ? 'Failed to assign Discord role' : 'Failed to remove Discord role',
+      ),
+    );
+  }
+}
+
+export async function discordFetchGuildRoles(): Promise<DiscordGuildRole[]> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) return [];
+  try {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/roles`, {
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    });
+    if (!res.ok) return [];
+    const raw = (await res.json()) as Array<{
+      id: string;
+      name: string;
+      position: number;
+      color: number;
+      managed?: boolean;
+    }>;
+    return raw
+      .filter((r) => isValidDiscordSnowflake(r.id) && r.id !== cfg.guildId && !r.managed)
+      .sort((a, b) => b.position - a.position)
+      .map((r) => ({
+        id: r.id,
+        name: cleanModText(r.name, 64),
+        position: r.position,
+        color: r.color,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function discordFetchGuildVoiceChannels(): Promise<DiscordVoiceChannel[]> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) return [];
+  try {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/channels`, {
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    });
+    if (!res.ok) return [];
+    const raw = (await res.json()) as Array<{
+      id: string;
+      name: string;
+      type: number;
+      position?: number;
+    }>;
+    return raw
+      .filter((c) => isValidDiscordSnowflake(c.id) && (c.type === 2 || c.type === 13))
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      .map((c) => ({
+        id: c.id,
+        name: cleanModText(c.name, 64),
+        type: c.type,
+        position: c.position ?? 0,
+      }));
+  } catch {
+    return [];
   }
 }
 

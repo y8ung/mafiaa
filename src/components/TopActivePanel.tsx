@@ -10,6 +10,7 @@ import { Check, Copy, Mic } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type { ActivityStats, SyndicateMember } from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
+import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
 import { AnimatedCounter } from './AnimatedCounter';
 import { PhysicalButton, triggerHaptic } from './PhysicalControl';
@@ -122,17 +123,16 @@ function ActiveLeaderRow({
   const rawCardTiltY = useMotionValue(0);
   const cardTiltX = useSpring(rawCardTiltX, { stiffness: 320, damping: 24 });
   const cardTiltY = useSpring(rawCardTiltY, { stiffness: 320, damping: 24 });
-  const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
+  const [ripple, setRipple] = useState<LocalRipplePoint | null>(null);
   const spotlight = useMotionTemplate`radial-gradient(280px circle at ${pointerX}% ${pointerY}%, rgba(128,128,128,0.12), transparent 72%)`;
 
   const updatePointer = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const rect = rowRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return;
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    pointerX.set(nx * 100);
-    pointerY.set(ny * 100);
+    const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
+    pointerX.set(xPct);
+    pointerY.set(yPct);
     if (!prefersReducedMotion) {
+      const nx = xPct / 100;
+      const ny = yPct / 100;
       rawCardTiltY.set((nx - 0.5) * 3.0);
       rawCardTiltX.set(-(ny - 0.5) * 2.6);
     }
@@ -146,15 +146,14 @@ function ActiveLeaderRow({
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     soundEngine.playTapDetent();
     triggerHaptic(5);
-    updatePointer(e);
-    const rect = rowRef.current?.getBoundingClientRect();
-    if (rect) {
-      setRipple({
-        id: Date.now(),
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      });
-    }
+    const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
+    pointerX.set(xPct);
+    pointerY.set(yPct);
+    setRipple({
+      id: Date.now() + Math.random(),
+      xPct,
+      yPct,
+    });
   };
 
   const msgScore = periodMsgs;
@@ -215,16 +214,20 @@ function ActiveLeaderRow({
         />
 
         {ripple && (
-          <motion.span
+          <span
             key={ripple.id}
             aria-hidden="true"
-            initial={{ scale: 0, opacity: 0.25 }}
-            animate={{ scale: 3.2, opacity: 0 }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            onAnimationComplete={() => setRipple(null)}
-            style={{ left: ripple.x, top: ripple.y }}
-            className="pointer-events-none absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-950/15 dark:bg-white/20"
-          />
+            style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
+            className="pointer-events-none absolute h-0 w-0"
+          >
+            <motion.span
+              initial={{ scale: 0, opacity: 0.25 }}
+              animate={{ scale: 3.2, opacity: 0 }}
+              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+              onAnimationComplete={() => setRipple(null)}
+              className="-mt-12 -ml-12 block h-24 w-24 rounded-full bg-neutral-950/15 dark:bg-white/20"
+            />
+          </span>
         )}
 
         <div className="relative z-10 flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">

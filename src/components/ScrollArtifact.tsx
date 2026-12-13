@@ -21,6 +21,7 @@ import {
   GitBranch,
   HelpCircle,
   LayoutList,
+  Megaphone,
   Mic,
   RefreshCw,
   RotateCcw,
@@ -31,8 +32,9 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
-import type { ActivityStats, SyndicateMember } from '../types/roster';
+import type { ActivityStats, ServerAnnouncement, SyndicateMember } from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
+import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
 import { ArchivalLoupe } from './ArchivalLoupe';
 import { ChroniclePanel } from './ChroniclePanel';
@@ -60,6 +62,7 @@ interface ScrollArtifactProps {
   createdAtIso?: string;
   syncedAt?: string | null;
   members: SyndicateMember[];
+  announcement?: ServerAnnouncement | null;
   activityStats?: ActivityStats | null;
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
@@ -324,7 +327,7 @@ function RosterMemberRow({
   const rawCardTiltY = useMotionValue(0);
   const cardTiltX = useSpring(rawCardTiltX, { stiffness: 320, damping: 24 });
   const cardTiltY = useSpring(rawCardTiltY, { stiffness: 320, damping: 24 });
-  const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
+  const [ripple, setRipple] = useState<LocalRipplePoint | null>(null);
 
   const totalVoiceMins = member.voiceMinutesTotal ?? member.voiceMinutesMonth ?? member.voiceMinutesWeek ?? member.voiceMinutesToday ?? 0;
   const todayVoiceMins = member.voiceMinutesToday ?? 0;
@@ -341,13 +344,13 @@ function RosterMemberRow({
   const spotlight = useMotionTemplate`radial-gradient(280px circle at ${pointerX}% ${pointerY}%, rgba(128,128,128,0.12), transparent 72%)`;
 
   const updatePointer = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const rect = rowRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return;
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    pointerX.set(nx * 100);
-    pointerY.set(ny * 100);
+    if (!rowRef.current) return;
+    const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
+    pointerX.set(xPct);
+    pointerY.set(yPct);
     if (!prefersReducedMotion) {
+      const nx = xPct / 100;
+      const ny = yPct / 100;
       rawCardTiltY.set((nx - 0.5) * 3.2);
       rawCardTiltX.set(-(ny - 0.5) * 2.8);
     }
@@ -360,15 +363,15 @@ function RosterMemberRow({
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     soundEngine.playTapDetent();
-    updatePointer(e);
-    const rect = rowRef.current?.getBoundingClientRect();
-    if (rect) {
-      setRipple({
-        id: Date.now(),
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      });
-    }
+    if (!rowRef.current) return;
+    const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
+    pointerX.set(xPct);
+    pointerY.set(yPct);
+    setRipple({
+      id: Date.now() + Math.random(),
+      xPct,
+      yPct,
+    });
   };
 
   const handleCopyUserId = async () => {
@@ -511,16 +514,20 @@ function RosterMemberRow({
           />
 
           {ripple && (
-            <motion.span
+            <span
               key={ripple.id}
               aria-hidden="true"
-              initial={{ scale: 0, opacity: 0.25 }}
-              animate={{ scale: 3.2, opacity: 0 }}
-              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-              onAnimationComplete={() => setRipple(null)}
-              style={{ left: ripple.x, top: ripple.y }}
-              className="pointer-events-none absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-950/15 dark:bg-white/20"
-            />
+              style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
+              className="pointer-events-none absolute h-0 w-0"
+            >
+              <motion.span
+                initial={{ scale: 0, opacity: 0.25 }}
+                animate={{ scale: 3.2, opacity: 0 }}
+                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                onAnimationComplete={() => setRipple(null)}
+                className="-mt-12 -ml-12 block h-24 w-24 rounded-full bg-neutral-950/15 dark:bg-white/20"
+              />
+            </span>
           )}
 
           <div className="relative z-10 flex min-w-0 items-center gap-2.5 sm:gap-5">
@@ -804,6 +811,7 @@ export function ScrollArtifact({
   createdAtIso = '2026-12-09T20:41:23.758Z',
   syncedAt = null,
   members,
+  announcement = null,
   activityStats = null,
   inviteMemberCount,
   inviteOnlineCount,
@@ -824,7 +832,7 @@ export function ScrollArtifact({
   const [isDeskGuideOpen, setIsDeskGuideOpen] = useState(false);
   const [isLoupeActive, setIsLoupeActive] = useState(false);
   const [savedBookmark, setSavedBookmark] = useState<{ y: number; tab: ScrollSectionTab } | null>(null);
-  const [sheetRipples, setSheetRipples] = useState<Array<{ id: number; x: number; y: number }>>([]);
+  const [sheetRipples, setSheetRipples] = useState<LocalRipplePoint[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [timeTick, setTimeTick] = useState(0);
@@ -2851,17 +2859,20 @@ export function ScrollArtifact({
               if (!isOpen || !sheetRef.current) return;
               const target = e.target as HTMLElement | null;
               if (target?.closest('[data-scroll-pull-handle], [role="separator"]')) return;
-              const rect = sheetRef.current.getBoundingClientRect();
-              const x = e.clientX - rect.left;
-              const y = e.clientY - rect.top;
-              const id = Date.now() + Math.random();
-              setSheetRipples((prev) => [...prev.slice(-2), { id, x, y }]);
-              if (!target?.closest('button, a, input, textarea, [role="button"], [role="tab"]')) {
-                soundEngine.unlock();
-                const normX = rect.width > 0 ? (x / rect.width) * 2 - 1 : 0;
-                soundEngine.playPaperTap(normX);
-                triggerHaptic(4);
+              if (
+                target?.closest(
+                  'button, a, input, textarea, select, label, [role="button"], [role="tab"]',
+                )
+              ) {
+                return;
               }
+              const { xPct, yPct } = getLocalPointerPercent(e, sheetRef.current);
+              const id = Date.now() + Math.random();
+              setSheetRipples((prev) => [...prev.slice(-2), { id, xPct, yPct }]);
+              soundEngine.unlock();
+              const normX = (xPct / 100) * 2 - 1;
+              soundEngine.playPaperTap(normX);
+              triggerHaptic(4);
             }}
             className={`scroll-sheet relative mx-1.5 origin-top border-x border-neutral-300 p-2 text-neutral-950 transition-shadow dark:border-neutral-800 dark:text-neutral-100 sm:mx-7 sm:p-6 ${
               isResizing ? 'ring-1 ring-neutral-950/30 dark:ring-white/30' : ''
@@ -2869,18 +2880,22 @@ export function ScrollArtifact({
           >
             {!prefersReducedMotion &&
               sheetRipples.map((r) => (
-                <motion.span
+                <span
                   key={r.id}
                   aria-hidden="true"
-                  initial={{ scale: 0.15, opacity: 0.35 }}
-                  animate={{ scale: 2.8, opacity: 0 }}
-                  transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
-                  onAnimationComplete={() =>
-                    setSheetRipples((prev) => prev.filter((item) => item.id !== r.id))
-                  }
-                  style={{ left: r.x, top: r.y }}
-                  className="pointer-events-none absolute z-10 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-neutral-950/25 dark:border-white/25"
-                />
+                  style={{ left: `${r.xPct}%`, top: `${r.yPct}%` }}
+                  className="pointer-events-none absolute z-10 h-0 w-0"
+                >
+                  <motion.span
+                    initial={{ scale: 0.15, opacity: 0.35 }}
+                    animate={{ scale: 2.8, opacity: 0 }}
+                    transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
+                    onAnimationComplete={() =>
+                      setSheetRipples((prev) => prev.filter((item) => item.id !== r.id))
+                    }
+                    className="-mt-10 -ml-10 block h-20 w-20 rounded-full border border-neutral-950/25 dark:border-white/25"
+                  />
+                </span>
               ))}
             {!prefersReducedMotion && (
               <>
@@ -3381,6 +3396,38 @@ export function ScrollArtifact({
                         <RotateCcw className="h-3 w-3" />
                         <span>{copy.resetSizeLabel}</span>
                       </button>
+                    )}
+                  </div>
+                )}
+
+                {announcement && (announcement.title || announcement.body) && (
+                  <div className="mt-5 w-full max-w-2xl border-y border-neutral-300/90 bg-neutral-950/[0.025] px-4 py-3 text-start dark:border-neutral-700/90 dark:bg-white/[0.03]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.16em] text-neutral-600 uppercase dark:text-neutral-400">
+                        <Megaphone className="h-3 w-3" aria-hidden="true" />
+                        <span>{copy.decreeBannerKicker}</span>
+                      </span>
+                      {announcement.updatedAt && (
+                        <span className="font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                          {formatFullDate(announcement.updatedAt, lang)}
+                        </span>
+                      )}
+                    </div>
+                    {announcement.title && (
+                      <h2
+                        dir="auto"
+                        className="mt-1 font-display text-lg font-semibold text-neutral-950 dark:text-white sm:text-xl"
+                      >
+                        {announcement.title}
+                      </h2>
+                    )}
+                    {announcement.body && (
+                      <p
+                        dir="auto"
+                        className="mt-0.5 text-xs leading-relaxed text-neutral-700 dark:text-neutral-300 sm:text-sm"
+                      >
+                        {announcement.body}
+                      </p>
                     )}
                   </div>
                 )}
