@@ -356,7 +356,7 @@ export function MemberCredentialModal({
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
+            className="relative w-full max-w-2xl rounded-xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
           >
             {/* Modal Toolbar */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-300/80 pb-3 dark:border-neutral-800">
@@ -367,7 +367,7 @@ export function MemberCredentialModal({
               </div>
 
               <div className="flex items-center gap-2">
-                <div className="inline-flex border border-neutral-300 p-0.5 dark:border-neutral-700">
+                <div className="dock-tray">
                   {(['light', 'dark'] as const).map((finish) => (
                     <button
                       key={finish}
@@ -376,9 +376,9 @@ export function MemberCredentialModal({
                         soundEngine.playBrassDetent(finish === 'light' ? 1 : 0);
                         setPaperTheme(finish);
                       }}
-                      className={`cursor-pointer px-2 py-1 font-mono text-[10px] tracking-wider uppercase transition-colors ${
+                      className={`dock-key cursor-pointer px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase ${
                         paperTheme === finish
-                          ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                          ? 'dock-key-pill-active text-white dark:text-neutral-950'
                           : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
                       }`}
                     >
@@ -395,7 +395,7 @@ export function MemberCredentialModal({
                   }}
                   aria-label={copy.closeModalLabel}
                   title={copy.closeModalLabel}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center border border-neutral-300 text-neutral-700 transition-colors hover:border-neutral-950 hover:text-neutral-950 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-white dark:hover:text-white"
+                  className="btn-keycap h-8 w-8 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -539,7 +539,7 @@ export function MemberCredentialModal({
                 tiltStrength={6}
                 hapticMs={7}
                 soundMode="none"
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-300 px-4 py-2 font-mono text-[11px] tracking-wider text-neutral-900 uppercase transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950"
+                className="btn-keycap min-h-[40px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] tracking-wider uppercase"
               >
                 {copiedSummary ? (
                   <>
@@ -561,7 +561,7 @@ export function MemberCredentialModal({
                 tiltStrength={6}
                 hapticMs={10}
                 soundMode="none"
-                className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-950 bg-neutral-950 px-4 py-2 font-mono text-[11px] font-medium tracking-wider text-white uppercase transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:border-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                className="btn-keycap-primary min-h-[40px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] font-medium tracking-wider uppercase"
               >
                 <Download className="relative z-10 h-3.5 w-3.5" />
                 <span className="relative z-10">

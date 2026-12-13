@@ -54,7 +54,7 @@ export function DeskGuideModal({ open, lang, onClose }: DeskGuideModalProps) {
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
+            className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
           >
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
               <div>
@@ -73,7 +73,7 @@ export function DeskGuideModal({ open, lang, onClose }: DeskGuideModalProps) {
                 }}
                 aria-label={copy.closeModalLabel}
                 title={copy.closeModalLabel}
-                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-neutral-300 text-neutral-700 transition-colors hover:border-neutral-950 hover:text-neutral-950 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-white dark:hover:text-white"
+                className="btn-keycap h-8 w-8 shrink-0 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -110,7 +110,7 @@ export function DeskGuideModal({ open, lang, onClose }: DeskGuideModalProps) {
                       </dd>
                       <dt
                         dir="ltr"
-                        className="shrink-0 border border-neutral-300 px-2 py-0.5 font-mono text-[10.5px] font-medium text-neutral-950 dark:border-neutral-700 dark:text-white"
+                        className="shrink-0 rounded-md border border-neutral-300 bg-white/80 px-2 py-0.5 font-mono text-[10.5px] font-medium text-neutral-950 shadow-[0_1px_0_rgba(12,12,10,0.12)] dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                       >
                         {item.keyLabel}
                       </dt>

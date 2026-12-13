@@ -283,7 +283,7 @@ export function ChroniclePanel({
               whileHover={prefersReducedMotion ? undefined : { y: -1.5 }}
               whileTap={{ scale: 0.985 }}
               transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-              className="group flex cursor-pointer items-center justify-between gap-3 border border-neutral-200/90 bg-neutral-950/[0.015] px-3.5 py-3 text-start transition-colors hover:border-neutral-950/60 hover:bg-neutral-950/[0.035] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-white/[0.015] dark:hover:border-white/50 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
+              className="group flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-neutral-200/90 bg-neutral-950/[0.015] px-3.5 py-3 text-start shadow-xs transition-colors hover:border-neutral-950/60 hover:bg-neutral-950/[0.035] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-white/[0.015] dark:hover:border-white/50 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
             >
               <div className="flex min-w-0 items-center gap-3">
                 {item.member.avatarUrl ? (
@@ -336,7 +336,7 @@ export function ChroniclePanel({
           <div
             role="tablist"
             aria-label="Chronicle order"
-            className="inline-flex items-center border border-neutral-300 bg-neutral-200/60 p-0.5 dark:border-neutral-800 dark:bg-neutral-900/75"
+            className="dock-tray"
           >
             {(
               [
@@ -358,7 +358,7 @@ export function ChroniclePanel({
                       setOrder(opt.id);
                     }
                   }}
-                  className={`relative cursor-pointer px-2.5 py-1.5 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors ${
+                  className={`dock-key cursor-pointer px-2.5 py-1.5 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 ${
                     selected
                       ? 'text-white dark:text-neutral-950'
                       : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -368,7 +368,7 @@ export function ChroniclePanel({
                     <motion.span
                       layoutId="chronicle-order-bg"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                      className="dock-key-pill-active absolute inset-0"
                     />
                   )}
                   <span className="relative z-10">{opt.label}</span>
@@ -477,7 +477,7 @@ export function ChroniclePanel({
                           soundEngine.playCredentialStamp();
                           onInspectCredential(member);
                         }}
-                        className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 border border-neutral-300 px-2.5 py-1 font-mono text-[10px] tracking-wider text-neutral-800 uppercase whitespace-nowrap transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+                        className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                       >
                         <Award className="h-3 w-3" aria-hidden="true" />
                         <span>{copy.issueCredentialLabel}</span>
@@ -488,7 +488,7 @@ export function ChroniclePanel({
                         onClick={() => onCopyMember({ id: member.id, username: member.username })}
                         aria-label={copy.copyUsernameHint}
                         title={copy.copyUsernameHint}
-                        className="inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center border border-neutral-300 text-neutral-600 transition-colors hover:border-neutral-950 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-400 dark:hover:border-white dark:hover:text-white dark:focus-visible:outline-white"
+                        className="btn-keycap h-[34px] w-[34px] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                       >
                         {isCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                       </button>

@@ -324,6 +324,37 @@ interface CopyBundle {
   modStrikesLedgerHeading: string;
   modStrikesLedgerEmpty: string;
   decreeBannerKicker: string;
+  modSubServer: string;
+  modSyncNowBtn: string;
+  modSlowmodeHeading: string;
+  modSlowmodeEmpty: string;
+  modSlowmodeOff: string;
+  modNotesGroupLabel: string;
+  modNotePlaceholder: string;
+  modNoteAddBtn: string;
+  modNoteDeleteBtn: string;
+  modTargetFilterAll: string;
+  modTargetFilterVc: string;
+  modTargetFilterMuted: string;
+  modTargetFilterTimedOut: string;
+  modTargetFilterStrikes: string;
+  modRulesHeading: string;
+  modRulesHint: string;
+  modRulesAddBtn: string;
+  modRulesSaveBtn: string;
+  modRulesResetBtn: string;
+  modRuleTitlePlaceholder: string;
+  modRuleSummaryPlaceholder: string;
+  modRuleDetailPlaceholder: string;
+  modRuleRemoveBtn: string;
+  modAuditFilterServer: string;
+  presenceAllLabel: string;
+  presenceOnlineLabel: string;
+  presenceVoiceLabel: string;
+  copyProfileLinkLabel: string;
+  copiedLinkLabel: string;
+  readingScaleLabel: string;
+  rulesEditedNotice: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -713,6 +744,37 @@ const COPY: Record<Language, CopyBundle> = {
     modStrikesLedgerHeading: 'Active Member Strikes',
     modStrikesLedgerEmpty: 'No active strikes recorded.',
     decreeBannerKicker: 'Official Decree',
+    modSubServer: 'Server & Rules',
+    modSyncNowBtn: 'Sync Discord',
+    modSlowmodeHeading: 'Text Channel Slowmode',
+    modSlowmodeEmpty: 'Connect bot token & guild ID to adjust channel slowmode.',
+    modSlowmodeOff: 'Off',
+    modNotesGroupLabel: 'Private Staff Notes',
+    modNotePlaceholder: 'Internal context note (staff only)…',
+    modNoteAddBtn: 'Save Note',
+    modNoteDeleteBtn: 'Delete',
+    modTargetFilterAll: 'All',
+    modTargetFilterVc: 'In VC',
+    modTargetFilterMuted: 'Muted',
+    modTargetFilterTimedOut: 'Timed Out',
+    modTargetFilterStrikes: 'Strikes',
+    modRulesHeading: 'Family Code Editor (Live Public Rules)',
+    modRulesHint: 'Customize the articles displayed in the Rules section for all registry visitors.',
+    modRulesAddBtn: 'Add Rule',
+    modRulesSaveBtn: 'Publish Rules',
+    modRulesResetBtn: 'Restore Defaults',
+    modRuleTitlePlaceholder: 'Rule title…',
+    modRuleSummaryPlaceholder: 'Short one-line summary…',
+    modRuleDetailPlaceholder: 'Detailed enforcement note…',
+    modRuleRemoveBtn: 'Remove',
+    modAuditFilterServer: 'Server & Rules',
+    presenceAllLabel: 'All',
+    presenceOnlineLabel: 'Online',
+    presenceVoiceLabel: 'In Voice',
+    copyProfileLinkLabel: 'Share Link',
+    copiedLinkLabel: 'Link Copied',
+    readingScaleLabel: 'Text Scale',
+    rulesEditedNotice: 'Live Custom Edition',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -1099,6 +1161,37 @@ const COPY: Record<Language, CopyBundle> = {
     modStrikesLedgerHeading: 'الإنذارات النشطة للأعضاء',
     modStrikesLedgerEmpty: 'لا توجد إنذارات نشطة مسجلة.',
     decreeBannerKicker: 'مرسوم رسمي',
+    modSubServer: 'السيرفر والقوانين',
+    modSyncNowBtn: 'مزامنة ديسكورد',
+    modSlowmodeHeading: 'التهدئة البطيئة للقنوات (Slowmode)',
+    modSlowmodeEmpty: 'اربط توكن البوت ومعرّف السيرفر للتحكم بتهدئة القنوات النصية.',
+    modSlowmodeOff: 'إيقاف',
+    modNotesGroupLabel: 'ملاحظات الإدارة الخاصة',
+    modNotePlaceholder: 'ملاحظة داخلية (تظهر للإدارة فقط)…',
+    modNoteAddBtn: 'حفظ الملاحظة',
+    modNoteDeleteBtn: 'حذف',
+    modTargetFilterAll: 'الكل',
+    modTargetFilterVc: 'في الفويس',
+    modTargetFilterMuted: 'مكتوم',
+    modTargetFilterTimedOut: 'تايم أوت',
+    modTargetFilterStrikes: 'إنذارات',
+    modRulesHeading: 'محرر القوانين (تظهر للجميع مباشرة)',
+    modRulesHint: 'عدّل أو أضف بنود القوانين المعروضة لجميع الزوار داخل قسم القوانين.',
+    modRulesAddBtn: 'إضافة بند',
+    modRulesSaveBtn: 'حفظ ونشر القوانين',
+    modRulesResetBtn: 'استعادة الافتراضي',
+    modRuleTitlePlaceholder: 'عنوان البند…',
+    modRuleSummaryPlaceholder: 'ملخص قصير من سطر واحد…',
+    modRuleDetailPlaceholder: 'تفاصيل وتطبيق البند…',
+    modRuleRemoveBtn: 'حذف',
+    modAuditFilterServer: 'السيرفر والقوانين',
+    presenceAllLabel: 'الكل',
+    presenceOnlineLabel: 'متصل',
+    presenceVoiceLabel: 'في الفويس',
+    copyProfileLinkLabel: 'مشاركة الرابط',
+    copiedLinkLabel: 'تم نسخ الرابط',
+    readingScaleLabel: 'حجم النص',
+    rulesEditedNotice: 'نسخة السيرفر المحدّثة',
   },
 };
 

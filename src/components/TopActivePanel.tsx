@@ -734,7 +734,7 @@ export function TopActivePanel({
           <div
             role="tablist"
             aria-label="Activity timeframe"
-            className="inline-flex w-fit max-w-full flex-wrap items-center border border-neutral-300 bg-neutral-200/60 p-0.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.06)] dark:border-neutral-800 dark:bg-neutral-900/75 dark:shadow-none"
+            className="dock-tray w-fit max-w-full flex-wrap"
             onKeyDown={(e) => {
               const idx = periodTabs.findIndex((t) => t.id === period);
               const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
@@ -771,7 +771,7 @@ export function TopActivePanel({
                       setPeriod(tab.id);
                     }
                   }}
-                  className={`relative cursor-pointer px-2.5 py-2 font-mono text-[10.5px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
+                  className={`dock-key cursor-pointer px-2.5 py-2 font-mono text-[10.5px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
                     selected
                       ? 'text-white dark:text-neutral-950'
                       : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -781,7 +781,7 @@ export function TopActivePanel({
                     <motion.span
                       layoutId="top-active-period-bg"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                      className="dock-key-pill-active absolute inset-0"
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>
@@ -919,7 +919,7 @@ export function TopActivePanel({
               tiltStrength={6}
               hapticMs={7}
               soundMode="none"
-              className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 border border-neutral-300 px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] text-neutral-800 uppercase whitespace-nowrap transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+              className="btn-keycap min-h-[36px] shrink-0 cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
             >
               {copiedBoard ? (
                 <>
@@ -995,7 +995,7 @@ export function TopActivePanel({
                           soundEngine.playTapDetent();
                           onCopyMember({ id: occ.id, username: occ.username });
                         }}
-                        className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-300/90 bg-neutral-100/75 px-2.5 py-1.5 text-start shadow-[0_1px_2px_rgba(12,12,10,0.04)] transition-colors hover:border-neutral-950 hover:bg-neutral-950/[0.045] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-transparent dark:shadow-none dark:hover:border-white dark:hover:bg-white/[0.04] dark:focus-visible:outline-white"
+                        className="btn-keycap min-h-[40px] cursor-pointer gap-2 px-2.5 py-1.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                       >
                         <span className="relative shrink-0">
                           {!prefersReducedMotion && (
@@ -1078,7 +1078,7 @@ export function TopActivePanel({
         </ol>
       ) : (
         <div className="pt-6">
-          <div className="border border-neutral-200 px-5 py-5 text-center dark:border-neutral-800">
+          <div className="rounded-xl border border-neutral-200 px-5 py-5 text-center dark:border-neutral-800">
             <p className="font-display text-lg font-semibold text-neutral-900 dark:text-neutral-100">
               {filterMode === 'voice' ? copy.noVoiceStatsTitle : copy.noMessageStatsTitle}
             </p>

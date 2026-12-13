@@ -26,13 +26,19 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   Shield,
   Shuffle,
   X,
   ZoomIn,
 } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
-import type { ActivityStats, ServerAnnouncement, SyndicateMember } from '../types/roster';
+import type {
+  ActivityStats,
+  CustomRuleItem,
+  ServerAnnouncement,
+  SyndicateMember,
+} from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
 import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
@@ -49,6 +55,8 @@ import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'rules' | 'mod';
 type RosterSortMode = 'rank' | 'voice' | 'active';
 type RosterViewMode = 'list' | 'hierarchy';
+type PresenceFilterMode = 'all' | 'online' | 'voice';
+type ReadingScale = 'sm' | 'md' | 'lg';
 
 interface ScrollArtifactProps {
   lang: Language;
@@ -58,11 +66,14 @@ interface ScrollArtifactProps {
   hasError?: boolean;
   isAdmin?: boolean;
   requestedModTick?: number;
+  initialMemberId?: string | null;
+  onClearInitialMember?: () => void;
   guildName?: string;
   createdAtIso?: string;
   syncedAt?: string | null;
   members: SyndicateMember[];
   announcement?: ServerAnnouncement | null;
+  customRules?: CustomRuleItem[] | null;
   activityStats?: ActivityStats | null;
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
@@ -277,6 +288,8 @@ interface RosterMemberRowProps {
   expandDetailsLabel: string;
   collapseDetailsLabel: string;
   issueCredentialLabel: string;
+  copyProfileLinkLabel: string;
+  copiedLinkLabel: string;
   isAdmin?: boolean;
   moderateMemberLabel?: string;
   onCopy: (member: SyndicateMember) => void;
@@ -310,6 +323,8 @@ function RosterMemberRow({
   expandDetailsLabel,
   collapseDetailsLabel,
   issueCredentialLabel,
+  copyProfileLinkLabel,
+  copiedLinkLabel,
   isAdmin = false,
   moderateMemberLabel,
   onCopy,
@@ -321,6 +336,7 @@ function RosterMemberRow({
   const didSwipeRef = useRef(false);
   const prefersReducedMotion = useReducedMotion();
   const [copiedUserId, setCopiedUserId] = useState(false);
+  const [copiedProfileLink, setCopiedProfileLink] = useState(false);
   const pointerX = useMotionValue(50);
   const pointerY = useMotionValue(50);
   const rawCardTiltX = useMotionValue(0);
@@ -398,6 +414,34 @@ function RosterMemberRow({
       soundEngine.playCopyChime();
       setCopiedUserId(true);
       window.setTimeout(() => setCopiedUserId(false), 1600);
+    }
+  };
+
+  const handleCopyProfileLink = async () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(member.id)}`;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      ok = true;
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shareUrl;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        ok = document.execCommand('copy');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+    if (ok) {
+      triggerHaptic(8);
+      soundEngine.playCopyChime();
+      setCopiedProfileLink(true);
+      window.setTimeout(() => setCopiedProfileLink(false), 1800);
     }
   };
 
@@ -770,10 +814,27 @@ function RosterMemberRow({
                       soundEngine.playCredentialStamp();
                       onInspectCredential(member);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 border border-neutral-300 px-2.5 py-1 font-mono text-[10px] tracking-wider text-neutral-800 uppercase transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+                    className="btn-keycap cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                   >
                     <Award className="h-3 w-3" aria-hidden="true" />
                     <span>{issueCredentialLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyProfileLink()}
+                    className="btn-keycap cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                  >
+                    {copiedProfileLink ? (
+                      <>
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                        <span>{copiedLinkLabel}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3 w-3" aria-hidden="true" />
+                        <span>{copyProfileLinkLabel}</span>
+                      </>
+                    )}
                   </button>
                   {isAdmin && onModerate && moderateMemberLabel && (
                     <button
@@ -783,7 +844,7 @@ function RosterMemberRow({
                         soundEngine.playTapDetent();
                         onModerate(member);
                       }}
-                      className="inline-flex cursor-pointer items-center gap-1.5 border border-neutral-900 bg-neutral-950 px-2.5 py-1 font-mono text-[10px] tracking-wider text-white uppercase transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-white dark:bg-white dark:text-neutral-950 dark:focus-visible:outline-white"
+                      className="btn-keycap-primary cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                     >
                       <Shield className="h-3 w-3" aria-hidden="true" />
                       <span>{moderateMemberLabel}</span>
@@ -807,11 +868,14 @@ export function ScrollArtifact({
   hasError = false,
   isAdmin = false,
   requestedModTick = 0,
+  initialMemberId = null,
+  onClearInitialMember,
   guildName = 'Mafia Family',
   createdAtIso = '2026-12-09T20:41:23.758Z',
   syncedAt = null,
   members,
   announcement = null,
+  customRules = null,
   activityStats = null,
   inviteMemberCount,
   inviteOnlineCount,
@@ -831,6 +895,11 @@ export function ScrollArtifact({
   const [credentialMember, setCredentialMember] = useState<SyndicateMember | null>(null);
   const [isDeskGuideOpen, setIsDeskGuideOpen] = useState(false);
   const [isLoupeActive, setIsLoupeActive] = useState(false);
+  const [readingScale, setReadingScale] = useState<ReadingScale>(() => {
+    if (typeof window === 'undefined') return 'md';
+    const saved = window.localStorage.getItem('mafia-text-scale');
+    return saved === 'sm' || saved === 'lg' ? saved : 'md';
+  });
   const [savedBookmark, setSavedBookmark] = useState<{ y: number; tab: ScrollSectionTab } | null>(null);
   const [sheetRipples, setSheetRipples] = useState<LocalRipplePoint[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
@@ -848,6 +917,7 @@ export function ScrollArtifact({
   >(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
+  const [presenceFilter, setPresenceFilter] = useState<PresenceFilterMode>('all');
   const [rosterSort, setRosterSort] = useState<RosterSortMode>('rank');
   const [rosterView, setRosterView] = useState<RosterViewMode>('list');
   const [collapsedTiers, setCollapsedTiers] = useState<Record<string, boolean>>({});
@@ -936,6 +1006,7 @@ export function ScrollArtifact({
     if (!isOpen) {
       setSearchQuery('');
       setSelectedRole('ALL');
+      setPresenceFilter('all');
       setRosterSort('rank');
       setExpandedId(null);
       setSpotlightId(null);
@@ -993,6 +1064,43 @@ export function ScrollArtifact({
       setActiveTab('mod');
     }
   }, [requestedModTick, isAdmin]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('mafia-text-scale', readingScale);
+    }
+  }, [readingScale]);
+
+  useEffect(() => {
+    if (!isOpen || !initialMemberId) return;
+    const match = members.find((m) => m.id === initialMemberId);
+    if (!match) return;
+    setActiveTab('roster');
+    setSearchQuery('');
+    setSelectedRole('ALL');
+    setPresenceFilter('all');
+    setExpandedId(match.id);
+    setSpotlightId(match.id);
+    if (rosterView === 'hierarchy') {
+      setCollapsedTiers((prev) => ({
+        ...prev,
+        [match.primaryRole?.trim() || 'Associate']: false,
+      }));
+    }
+    const scrollTimer = window.setTimeout(() => {
+      document
+        .getElementById(`roster-member-${match.id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 240);
+    const clearSpotlightTimer = window.setTimeout(() => {
+      setSpotlightId((cur) => (cur === match.id ? null : cur));
+    }, 2400);
+    onClearInitialMember?.();
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearSpotlightTimer);
+    };
+  }, [isOpen, initialMemberId, members, rosterView, onClearInitialMember]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -2348,6 +2456,16 @@ export function ScrollArtifact({
       if (selectedRole !== 'ALL' && m.primaryRole !== selectedRole) {
         return false;
       }
+      if (presenceFilter === 'voice' && !m.inVoice) {
+        return false;
+      }
+      if (
+        presenceFilter === 'online' &&
+        !m.inVoice &&
+        (!m.status || m.status === 'offline' || m.status === 'unknown')
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         m.displayName.toLowerCase().includes(q) ||
@@ -2386,7 +2504,7 @@ export function ScrollArtifact({
       }
       return a.rankOrder - b.rankOrder;
     });
-  }, [members, searchQuery, selectedRole, rosterSort]);
+  }, [members, searchQuery, selectedRole, presenceFilter, rosterSort]);
 
   const hierarchyTiers = useMemo(() => {
     const groups = new Map<string, { role: string; minRank: number; members: SyndicateMember[] }>();
@@ -3351,14 +3469,11 @@ export function ScrollArtifact({
                       disabled={isRefreshing}
                       aria-label={copy.refreshLabel}
                       title={copy.refreshLabel}
-                      className="-m-1.5 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm text-neutral-600 transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 disabled:opacity-40 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:outline-white"
+                      className="btn-keycap h-8 w-8 cursor-pointer disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                     >
                       <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                     </button>
                   )}
-                  <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
-                    ·
-                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -3371,15 +3486,57 @@ export function ScrollArtifact({
                     }}
                     aria-pressed={isLoupeActive}
                     title={isLoupeActive ? copy.loupeActiveLabel : copy.loupeLabel}
-                    className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-sm px-2 py-1 font-mono text-[10.5px] tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
-                      isLoupeActive
-                        ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
-                        : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                    className={`min-h-[32px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+                      isLoupeActive ? 'btn-keycap-active' : 'btn-keycap'
                     }`}
                   >
                     <ZoomIn className="h-3 w-3" aria-hidden="true" />
                     <span>{isLoupeActive ? copy.loupeActiveLabel : copy.loupeLabel}</span>
                   </button>
+                  <div
+                    role="group"
+                    aria-label={copy.readingScaleLabel}
+                    title={copy.readingScaleLabel}
+                    className="dock-tray"
+                  >
+                    {(
+                      [
+                        { id: 'sm', label: 'A-' },
+                        { id: 'md', label: 'A' },
+                        { id: 'lg', label: 'A+' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = readingScale === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            if (readingScale !== opt.id) {
+                              triggerHaptic(4);
+                              soundEngine.playTapDetent();
+                              setReadingScale(opt.id);
+                            }
+                          }}
+                          aria-pressed={active}
+                          className={`dock-key cursor-pointer px-2 py-1 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'text-white dark:text-neutral-950'
+                              : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="reading-scale-bg"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              className="dock-key-pill-active absolute inset-0"
+                            />
+                          )}
+                          <span className="relative z-10">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 {(isResizing || isCustomSized) && (
                   <div className="mt-3 flex flex-wrap items-center justify-center gap-3 font-mono text-[11px] text-neutral-600 tabular-nums dark:text-neutral-300">
@@ -3527,6 +3684,13 @@ export function ScrollArtifact({
                 </div>
               </motion.div>
 
+              <div
+                style={{
+                  fontSize:
+                    readingScale === 'sm' ? '0.92em' : readingScale === 'lg' ? '1.08em' : '1em',
+                }}
+                className="transition-[font-size] duration-200"
+              >
               <AnimatePresence mode="wait" initial={false}>
                 {activeTab === 'active' ? (
                   <TopActivePanel
@@ -3551,7 +3715,7 @@ export function ScrollArtifact({
                     onInspectCredential={(m) => setCredentialMember(m)}
                   />
                 ) : activeTab === 'rules' ? (
-                  <RulesPanel key="panel-rules" lang={lang} />
+                  <RulesPanel key="panel-rules" lang={lang} customRules={customRules} />
                 ) : activeTab === 'mod' && isAdmin ? (
                   <ModerationPanel
                     key="panel-mod"
@@ -3724,12 +3888,61 @@ export function ScrollArtifact({
                             })}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {/* Presence Filter (All / Online / In Voice) */}
+                            <div
+                              role="tablist"
+                              aria-label="Member presence"
+                              className="dock-tray"
+                            >
+                              {(
+                                [
+                                  { id: 'all', label: copy.presenceAllLabel },
+                                  { id: 'online', label: copy.presenceOnlineLabel },
+                                  { id: 'voice', label: copy.presenceVoiceLabel },
+                                ] as const
+                              ).map((pOpt, idx) => {
+                                const active = presenceFilter === pOpt.id;
+                                return (
+                                  <button
+                                    key={pOpt.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => {
+                                      if (presenceFilter !== pOpt.id) {
+                                        triggerHaptic(5);
+                                        soundEngine.playBrassDetent(idx);
+                                        setPresenceFilter(pOpt.id);
+                                      }
+                                    }}
+                                    className={`dock-key cursor-pointer gap-1 px-2 py-1 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 ${
+                                      active
+                                        ? 'text-white dark:text-neutral-950'
+                                        : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                                    }`}
+                                  >
+                                    {active && (
+                                      <motion.span
+                                        layoutId="roster-presence-bg"
+                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                        className="dock-key-pill-active absolute inset-0"
+                                      />
+                                    )}
+                                    {pOpt.id === 'voice' && (
+                                      <Mic className="relative z-10 h-2.5 w-2.5" aria-hidden="true" />
+                                    )}
+                                    <span className="relative z-10">{pOpt.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
                             {/* Ledger List vs Command Hierarchy view toggle */}
                             <div
                               role="tablist"
                               aria-label="Roster view"
-                              className="inline-flex items-center border border-neutral-300 bg-neutral-200/60 p-0.5 dark:border-neutral-800 dark:bg-neutral-900/75"
+                              className="dock-tray"
                             >
                               {(
                                 [
@@ -3752,7 +3965,7 @@ export function ScrollArtifact({
                                         setRosterView(viewOpt.id);
                                       }
                                     }}
-                                    className={`relative inline-flex cursor-pointer items-center gap-1 px-2 py-1 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors ${
+                                    className={`dock-key cursor-pointer gap-1 px-2 py-1 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 ${
                                       active
                                         ? 'text-white dark:text-neutral-950'
                                         : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -3762,7 +3975,7 @@ export function ScrollArtifact({
                                       <motion.span
                                         layoutId="roster-view-bg"
                                         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                                        className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                                        className="dock-key-pill-active absolute inset-0"
                                       />
                                     )}
                                     <Icon className="relative z-10 h-3 w-3" aria-hidden="true" />
@@ -3799,29 +4012,31 @@ export function ScrollArtifact({
                                     setSpotlightId((cur) => (cur === pick.id ? null : cur));
                                   }, 1900);
                                 }}
-                                className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 font-mono text-[10.5px] tracking-[0.12em] text-neutral-600 uppercase whitespace-nowrap shrink-0 transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:outline-white"
+                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                               >
                                 <Shuffle className="h-3 w-3" aria-hidden="true" />
                                 <span>{copy.randomSpotlightLabel}</span>
                               </button>
                             )}
 
-                            {(searchQuery.trim() !== '' || selectedRole !== 'ALL') && filteredMembers.length > 0 && (
-                              <div className="flex items-center gap-3 text-[11px] font-mono text-neutral-600 tabular-nums dark:text-neutral-400">
-                                <span>{copy.filteredCountLabel(filteredMembers.length, members.length)}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    soundEngine.playPageTurn();
-                                    setSearchQuery('');
-                                    setSelectedRole('ALL');
-                                  }}
-                                  className="cursor-pointer underline decoration-neutral-400 underline-offset-4 transition-colors hover:text-neutral-950 dark:decoration-neutral-600 dark:hover:text-white"
-                                >
-                                  {copy.clearFilterLabel}
-                                </button>
-                              </div>
-                            )}
+                            {(searchQuery.trim() !== '' || selectedRole !== 'ALL' || presenceFilter !== 'all') &&
+                              filteredMembers.length > 0 && (
+                                <div className="flex items-center gap-2 text-[11px] font-mono text-neutral-600 tabular-nums dark:text-neutral-400">
+                                  <span>{copy.filteredCountLabel(filteredMembers.length, members.length)}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      soundEngine.playPageTurn();
+                                      setSearchQuery('');
+                                      setSelectedRole('ALL');
+                                      setPresenceFilter('all');
+                                    }}
+                                    className="btn-keycap cursor-pointer px-2.5 py-1 text-[10px] tracking-wider uppercase"
+                                  >
+                                    {copy.clearFilterLabel}
+                                  </button>
+                                </div>
+                              )}
                           </div>
                         </div>
                       </div>
@@ -3860,7 +4075,7 @@ export function ScrollArtifact({
                         {hasError && onRefresh && (
                           <PhysicalButton
                             onClick={onRefresh}
-                            className="mt-5 inline-flex min-h-[40px] cursor-pointer items-center gap-2 border border-neutral-300 px-5 py-2 text-xs font-medium tracking-wider text-neutral-950 uppercase transition-colors hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-white dark:hover:bg-white dark:hover:text-neutral-950"
+                            className="btn-keycap mt-5 min-h-[40px] cursor-pointer gap-2 px-5 py-2 font-mono text-xs font-medium tracking-wider uppercase"
                           >
                             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
                             <span className="relative z-10">{copy.retryLabel}</span>
@@ -3880,8 +4095,9 @@ export function ScrollArtifact({
                             soundEngine.playPageTurn();
                             setSearchQuery('');
                             setSelectedRole('ALL');
+                            setPresenceFilter('all');
                           }}
-                          className="mt-5 inline-flex min-h-[40px] cursor-pointer items-center border border-neutral-300 px-5 py-2 text-xs font-medium tracking-wider text-neutral-950 uppercase transition-colors hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-white dark:hover:bg-white dark:hover:text-neutral-950"
+                          className="btn-keycap mt-5 min-h-[40px] cursor-pointer px-5 py-2 font-mono text-xs font-medium tracking-wider uppercase"
                         >
                           <span className="relative z-10">{copy.clearFilterLabel}</span>
                         </PhysicalButton>
@@ -3998,6 +4214,8 @@ export function ScrollArtifact({
                                         expandDetailsLabel={copy.expandDetailsLabel}
                                         collapseDetailsLabel={copy.collapseDetailsLabel}
                                         issueCredentialLabel={copy.issueCredentialLabel}
+                                        copyProfileLinkLabel={copy.copyProfileLinkLabel}
+                                        copiedLinkLabel={copy.copiedLinkLabel}
                                         isAdmin={isAdmin}
                                         moderateMemberLabel={copy.moderateMemberLabel}
                                         onCopy={(m) => void handleCopyUsername(m)}
@@ -4056,6 +4274,8 @@ export function ScrollArtifact({
                               expandDetailsLabel={copy.expandDetailsLabel}
                               collapseDetailsLabel={copy.collapseDetailsLabel}
                               issueCredentialLabel={copy.issueCredentialLabel}
+                              copyProfileLinkLabel={copy.copyProfileLinkLabel}
+                              copiedLinkLabel={copy.copiedLinkLabel}
                               isAdmin={isAdmin}
                               moderateMemberLabel={copy.moderateMemberLabel}
                               onCopy={(m) => void handleCopyUsername(m)}
@@ -4074,6 +4294,7 @@ export function ScrollArtifact({
                   </motion.div>
                 )}
               </AnimatePresence>
+              </div>
 
               <motion.div
                 initial={false}
@@ -4093,7 +4314,7 @@ export function ScrollArtifact({
                     magneticStrength={3}
                     tiltStrength={8}
                     hapticMs={8}
-                    className="inline-flex min-h-[44px] max-w-full items-center justify-center gap-2 whitespace-nowrap border border-neutral-300 px-4 py-2.5 font-mono text-[11px] tracking-normal text-neutral-900 transition-colors duration-150 hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-100 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white sm:px-5 sm:py-3 sm:text-xs sm:tracking-wider"
+                    className="btn-keycap min-h-[42px] max-w-full justify-center gap-2 whitespace-nowrap px-4 py-2 font-mono text-[11px] tracking-normal focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-5 sm:py-2.5 sm:text-xs sm:tracking-wider"
                   >
                     <span className="relative z-10 truncate">
                       <span className="hidden sm:inline">https://</span>discord.gg/zFkbjJKj4
@@ -4108,7 +4329,7 @@ export function ScrollArtifact({
                     soundMode="none"
                     aria-label={copiedInvite ? copy.copiedLabel : copy.copyInviteLabel}
                     title={copiedInvite ? copy.copiedLabel : copy.copyInviteLabel}
-                    className="inline-flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center border border-neutral-300 text-neutral-700 transition-colors duration-150 hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+                    className="btn-keycap h-[42px] w-[42px] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                   >
                     {copiedInvite ? (
                       <Check className="relative z-10 h-3.5 w-3.5" />
@@ -4201,7 +4422,7 @@ export function ScrollArtifact({
                   <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-500">
                     {copy.sealHoldHint}
                   </span>
-                  <div className="mt-2 flex flex-wrap items-center justify-center gap-4">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -4209,7 +4430,7 @@ export function ScrollArtifact({
                         soundEngine.playDrawerShift(true);
                         setIsDeskGuideOpen(true);
                       }}
-                      className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase underline decoration-neutral-400/70 underline-offset-4 transition-colors hover:text-neutral-950 dark:text-neutral-400 dark:decoration-neutral-600 dark:hover:text-white"
+                      className="btn-keycap min-h-[32px] cursor-pointer gap-1.5 px-3 py-1 font-mono text-[10px] tracking-[0.12em] uppercase"
                     >
                       <HelpCircle className="h-3 w-3" aria-hidden="true" />
                       <span>{copy.deskGuideLabel} · ?</span>
@@ -4218,7 +4439,9 @@ export function ScrollArtifact({
                       <button
                         type="button"
                         onClick={onOpenOwnerAuth}
-                        className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase underline decoration-neutral-400/70 underline-offset-4 transition-colors hover:text-neutral-950 dark:text-neutral-400 dark:decoration-neutral-600 dark:hover:text-white"
+                        className={`min-h-[32px] cursor-pointer gap-1.5 px-3 py-1 font-mono text-[10px] tracking-[0.12em] uppercase ${
+                          isAdmin ? 'btn-keycap-primary' : 'btn-keycap'
+                        }`}
                       >
                         <Shield className="h-3 w-3" aria-hidden="true" />
                         <span>{isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}</span>
@@ -4449,7 +4672,7 @@ export function ScrollArtifact({
               soundMode="none"
               aria-label={copy.backToTopLabel}
               title={copy.backToTopLabel}
-              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center border border-neutral-400/80 bg-white/95 text-neutral-900 shadow-[0_10px_24px_rgba(12,12,10,0.12)] backdrop-blur-xs transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/90 dark:text-neutral-200 dark:shadow-sm dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950 dark:focus-visible:outline-white"
+              className="btn-keycap h-11 w-11 cursor-pointer shadow-[0_10px_24px_rgba(12,12,10,0.14)] backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
             >
               <ArrowUp className="relative z-10 h-4 w-4" />
             </PhysicalButton>

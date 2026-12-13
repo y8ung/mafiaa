@@ -20,6 +20,7 @@ import {
 } from './server/oauthHelpers.ts';
 import {
   addBlacklistEntry,
+  addStaffNote,
   addWarningEntry,
   appendModAuditEntry,
   checkPasscodeRateLimit,
@@ -29,24 +30,30 @@ import {
   discordBanMember,
   discordFetchGuildBans,
   discordFetchGuildRoles,
+  discordFetchGuildTextChannels,
   discordFetchGuildVoiceChannels,
   discordKickMember,
   discordPatchMember,
+  discordSetChannelSlowmode,
   discordSetMemberRole,
   discordUnbanMember,
   getBlacklistEntries,
+  getCustomRules,
   getDiscordBotConfig,
   getGuildOwnerId,
   getModAuditLog,
   getPasscodeAuthCapabilities,
   getServerAnnouncement,
+  getStaffNotes,
   getWarningEntries,
   isUserBlacklisted,
   isValidDiscordSnowflake,
   loadModerationStores,
   recordPasscodeFailure,
   removeBlacklistEntry,
+  removeStaffNote,
   removeWarningEntry,
+  setCustomRules,
   setServerAnnouncement,
   verifyDiscordUserAdmin,
   verifyPasscode,
@@ -1767,12 +1774,13 @@ async function startServer() {
 
   app.get('/api/mod/overview', requireAdminSession, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const [roster, bansResult, ownerId, roles, voiceChannels] = await Promise.all([
+    const [roster, bansResult, ownerId, roles, voiceChannels, textChannels] = await Promise.all([
       readRoster(),
       discordFetchGuildBans(),
       getGuildOwnerId(),
       discordFetchGuildRoles(),
       discordFetchGuildVoiceChannels(),
+      discordFetchGuildTextChannels(),
     ]);
     const botCfg = getDiscordBotConfig();
     const warnings = getWarningEntries();
@@ -1823,7 +1831,10 @@ async function startServer() {
       memberModStates,
       roles,
       voiceChannels,
+      textChannels,
       warnings,
+      staffNotes: getStaffNotes(),
+      customRules: getCustomRules(),
       announcement: getServerAnnouncement(),
       blacklist: getBlacklistEntries(),
       bans: bansResult.bans,
@@ -2626,6 +2637,182 @@ async function startServer() {
     res.json({ ok: true, announcement: saved });
   });
 
+  app.post('/api/mod/sync-now', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    try {
+      const roster = await fetchFromDiscordApi();
+      await appendModAuditEntry({
+        action: 'sync_pull',
+        targetId: roster.guildId || 'guild',
+        targetName: roster.guildName || 'Discord Guild',
+        actorName: getActorName(req),
+        reason: null,
+        detail: `Synced ${roster.members.length} members from Discord`,
+      });
+      res.json({ ok: true, memberCount: roster.members.length, syncedAt: roster.syncedAt });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Discord sync failed.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/mod/channel/:channelId/slowmode',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const channelId = req.params['channelId'] || '';
+      if (!isValidDiscordSnowflake(channelId)) {
+        res.status(400).json({ error: 'Invalid Discord channel ID.' });
+        return;
+      }
+      const rawSec = Number(req.body?.seconds);
+      if (!Number.isFinite(rawSec) || rawSec < 0 || rawSec > 21_600) {
+        res.status(400).json({ error: 'Slowmode delay must be between 0 and 21600 seconds.' });
+        return;
+      }
+      const seconds = Math.round(rawSec);
+      const channelName = cleanModText(req.body?.channelName, 64) || channelId;
+      const reason = cleanModText(req.body?.reason, 280);
+
+      try {
+        await discordSetChannelSlowmode(
+          channelId,
+          seconds,
+          reason || `Slowmode set to ${seconds}s via web panel`,
+        );
+        await appendModAuditEntry({
+          action: 'channel_slowmode',
+          targetId: channelId,
+          targetName: `#${channelName}`,
+          actorName: getActorName(req),
+          reason: reason || null,
+          detail: seconds === 0 ? 'Slowmode disabled' : `Slowmode set to ${seconds}s`,
+        });
+        res.json({ ok: true, seconds });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to update channel slowmode.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/mod/member/:userId/note',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const userId = req.params['userId'] || '';
+      if (!isValidDiscordSnowflake(userId)) {
+        res.status(400).json({ error: 'Invalid Discord user ID.' });
+        return;
+      }
+      const note = cleanModText(req.body?.note, 400);
+      if (!note) {
+        res.status(400).json({ error: 'Enter a staff note before saving.' });
+        return;
+      }
+      const actorName = getActorName(req);
+      const entry = await addStaffNote({ userId, note, authorName: actorName });
+      const targetName = await resolveMemberDisplayName(userId);
+      await appendModAuditEntry({
+        action: 'staff_note_add',
+        targetId: userId,
+        targetName,
+        actorName,
+        reason: null,
+        detail: 'Added private staff note',
+      });
+      res.json({ ok: true, note: entry });
+    },
+  );
+
+  app.delete('/api/mod/note/:noteId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const noteId = cleanModText(req.params['noteId'], 64);
+    if (!noteId) {
+      res.status(400).json({ error: 'Note ID is required.' });
+      return;
+    }
+    const removed = await removeStaffNote(noteId);
+    if (!removed) {
+      res.status(404).json({ error: 'Staff note not found.' });
+      return;
+    }
+    const targetName = await resolveMemberDisplayName(removed.userId);
+    await appendModAuditEntry({
+      action: 'staff_note_remove',
+      targetId: removed.userId,
+      targetName,
+      actorName: getActorName(req),
+      reason: null,
+      detail: 'Removed private staff note',
+    });
+    res.json({ ok: true });
+  });
+
+  app.post('/api/mod/rules', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const reset = Boolean(req.body?.reset);
+    const actorName = getActorName(req);
+    if (reset) {
+      await setCustomRules(null);
+      await appendModAuditEntry({
+        action: 'rules_update',
+        targetId: 'rules',
+        targetName: 'Family Code',
+        actorName,
+        reason: null,
+        detail: 'Reset family rules to default edition',
+      });
+      res.json({ ok: true, customRules: null });
+      return;
+    }
+
+    const rawList: unknown[] | null = Array.isArray(req.body?.rules) ? req.body.rules : null;
+    if (!rawList || rawList.length === 0) {
+      res.status(400).json({ error: 'Provide at least one rule entry.' });
+      return;
+    }
+
+    const sanitized = rawList
+      .slice(0, 20)
+      .map((item: unknown, idx: number) => {
+        if (!item || typeof item !== 'object') return null;
+        const rec = item as Record<string, unknown>;
+        const title = cleanModText(rec.title, 100);
+        const summary = cleanModText(rec.summary, 220);
+        const detail = cleanModText(rec.detail, 500);
+        if (!title) return null;
+        return {
+          id: cleanModText(rec.id, 40) || `rule-${idx + 1}`,
+          title,
+          summary,
+          detail,
+        };
+      })
+      .filter(
+        (
+          r: { id: string; title: string; summary: string; detail: string } | null,
+        ): r is { id: string; title: string; summary: string; detail: string } => Boolean(r),
+      );
+
+    if (sanitized.length === 0) {
+      res.status(400).json({ error: 'Every rule must have a title.' });
+      return;
+    }
+
+    const saved = await setCustomRules(sanitized);
+    await appendModAuditEntry({
+      action: 'rules_update',
+      targetId: 'rules',
+      targetName: 'Family Code',
+      actorName,
+      reason: null,
+      detail: `Updated ${sanitized.length} rules`,
+    });
+    res.json({ ok: true, customRules: saved });
+  });
+
   app.get('/api/discord/status', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const roster = await readRoster();
@@ -2672,6 +2859,7 @@ async function startServer() {
         inviteMemberCount: inviteStats.memberCount ?? enriched.inviteMemberCount,
         inviteOnlineCount: inviteStats.onlineCount ?? enriched.inviteOnlineCount,
         announcement: getServerAnnouncement(),
+        customRules: getCustomRules(),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to load roster.';

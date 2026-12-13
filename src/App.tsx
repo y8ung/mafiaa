@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Moon, Shield, ShieldCheck, Sun, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ArchivalAtmosphere } from './components/ArchivalAtmosphere';
@@ -52,6 +52,12 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatusPayload>(DEFAULT_AUTH_STATUS);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [requestedModTick, setRequestedModTick] = useState(0);
+  const [deepLinkMemberId, setDeepLinkMemberId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const param = new URLSearchParams(window.location.search).get('member')?.trim() ?? '';
+    return /^\d{17,20}$/.test(param) ? param : null;
+  });
+  const deepLinkOpenedRef = useRef(false);
   const [isMuted, setIsMuted] = useState(() => soundEngine.isMuted());
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('mafia-theme') : null;
@@ -162,6 +168,14 @@ export default function App() {
   }, [fetchSyncedMembers, fetchAuthStatus]);
 
   useEffect(() => {
+    if (!deepLinkMemberId || deepLinkOpenedRef.current) return;
+    if (roster.members.some((m) => m.id === deepLinkMemberId)) {
+      deepLinkOpenedRef.current = true;
+      setIsOpen(true);
+    }
+  }, [deepLinkMemberId, roster.members]);
+
+  useEffect(() => {
     const intervalId = window.setInterval(() => {
       void fetchSyncedMembers();
     }, isOpen ? 15_000 : 30_000);
@@ -258,15 +272,17 @@ export default function App() {
             />
           )}
         </AnimatePresence>
+
+        {/* Redesigned Engraved Keycap & Segmented Instrument Dock */}
         <motion.div
           dir="ltr"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed top-3 right-3 z-40 flex items-center gap-1.5 sm:top-6 sm:right-6 sm:gap-2"
+          className="fixed top-3 right-3 z-40 flex items-center gap-2 sm:top-6 sm:right-6 sm:gap-2.5"
         >
           <PhysicalButton
-            magneticStrength={1.5}
+            magneticStrength={1.6}
             tiltStrength={8}
             hapticMs={6}
             soundMode="none"
@@ -277,21 +293,22 @@ export default function App() {
             }}
             aria-label={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
             title={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
-            className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center border shadow-[0_10px_28px_rgba(12,12,10,0.09)] backdrop-blur-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)] dark:focus-visible:outline-white shrink-0 ${
-              authStatus.isAdmin
-                ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-neutral-950'
-                : 'border-neutral-300 bg-white/95 text-neutral-800 hover:border-neutral-950 hover:text-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/88 dark:text-neutral-300 dark:hover:border-neutral-600 dark:hover:text-white'
+            className={`h-10 cursor-pointer gap-1.5 px-3 font-mono text-[10.5px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+              authStatus.isAdmin ? 'btn-keycap-primary' : 'btn-keycap'
             }`}
           >
             {authStatus.isAdmin ? (
-              <ShieldCheck className="relative z-10 h-3.5 w-3.5" />
+              <ShieldCheck className="relative z-10 h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Shield className="relative z-10 h-3.5 w-3.5 opacity-75" />
+              <Shield className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-80" />
+            )}
+            {authStatus.isAdmin && (
+              <span className="relative z-10 hidden lg:inline">{copy.modDeskLabel}</span>
             )}
           </PhysicalButton>
 
           <PhysicalButton
-            magneticStrength={1.5}
+            magneticStrength={1.6}
             tiltStrength={8}
             hapticMs={6}
             soundMode="none"
@@ -299,20 +316,17 @@ export default function App() {
             aria-pressed={!isMuted}
             aria-label={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
             title={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center border border-neutral-300 bg-white/95 text-neutral-800 shadow-[0_10px_28px_rgba(12,12,10,0.09)] backdrop-blur-xs transition-colors hover:border-neutral-950 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:border-neutral-800 dark:bg-neutral-950/88 dark:text-neutral-300 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)] dark:hover:border-neutral-600 dark:hover:text-white dark:focus-visible:outline-white shrink-0"
+            className="btn-keycap h-10 w-10 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
           >
             {isMuted ? (
-              <VolumeX className="relative z-10 h-3.5 w-3.5 opacity-60" />
+              <VolumeX className="relative z-10 h-3.5 w-3.5 opacity-55" />
             ) : (
               <Volume2 className="relative z-10 h-3.5 w-3.5" />
             )}
           </PhysicalButton>
 
-          <div
-            role="group"
-            aria-label="Language"
-            className="flex items-center border border-neutral-300 bg-white/95 p-0.5 shadow-[0_10px_28px_rgba(12,12,10,0.09)] backdrop-blur-xs dark:border-neutral-800 dark:bg-neutral-950/88 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
-          >
+          {/* Language Segmented Keycaps */}
+          <div role="group" aria-label="Language" className="dock-tray">
             {(['en', 'ar'] as const).map((code) => {
               const active = lang === code;
               return (
@@ -322,7 +336,7 @@ export default function App() {
                   tiltStrength={8}
                   hapticMs={6}
                   onClick={() => setLang(code)}
-                  className={`cursor-pointer px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 sm:px-3 ${
+                  className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
                     active
                       ? 'text-white dark:text-neutral-950'
                       : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -332,20 +346,25 @@ export default function App() {
                     <motion.span
                       layoutId="lang-active-bg"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                      className="dock-key-pill-active absolute inset-0"
                     />
                   )}
+                  <span
+                    aria-hidden="true"
+                    className={`relative z-10 h-1.5 w-1.5 rounded-full transition-colors ${
+                      active
+                        ? 'bg-white/90 dark:bg-neutral-950/90'
+                        : 'bg-neutral-400/50 dark:bg-neutral-600/70'
+                    }`}
+                  />
                   <span className="relative z-10">{code === 'en' ? 'EN' : 'العربية'}</span>
                 </PhysicalButton>
               );
             })}
           </div>
 
-          <div
-            role="group"
-            aria-label="Theme mode"
-            className="flex items-center border border-neutral-300 bg-white/95 p-0.5 shadow-[0_10px_28px_rgba(12,12,10,0.09)] backdrop-blur-xs dark:border-neutral-800 dark:bg-neutral-950/88 dark:shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
-          >
+          {/* Dark / White Mode Segmented Keycaps */}
+          <div role="group" aria-label="Theme mode" className="dock-tray">
             <PhysicalButton
               magneticStrength={1.5}
               tiltStrength={8}
@@ -353,7 +372,7 @@ export default function App() {
               soundMode="toggle-dark"
               onClick={() => applyTheme('dark')}
               aria-label={copy.darkLabel}
-              className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 sm:px-3 ${
+              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
                 theme === 'dark'
                   ? 'text-white dark:text-neutral-950'
                   : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -363,7 +382,7 @@ export default function App() {
                 <motion.span
                   layoutId="theme-active-bg"
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                  className="dock-key-pill-active absolute inset-0"
                 />
               )}
               <motion.span
@@ -382,7 +401,7 @@ export default function App() {
               soundMode="toggle-bright"
               onClick={() => applyTheme('light')}
               aria-label={copy.lightLabel}
-              className={`inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors shrink-0 sm:px-3 ${
+              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
                 theme === 'light'
                   ? 'text-white dark:text-neutral-950'
                   : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -392,7 +411,7 @@ export default function App() {
                 <motion.span
                   layoutId="theme-active-bg"
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 bg-neutral-950 dark:bg-white"
+                  className="dock-key-pill-active absolute inset-0"
                 />
               )}
               <motion.span
@@ -433,11 +452,14 @@ export default function App() {
             hasError={hasError}
             isAdmin={authStatus.isAdmin}
             requestedModTick={requestedModTick}
+            initialMemberId={deepLinkMemberId}
+            onClearInitialMember={() => setDeepLinkMemberId(null)}
             guildName={roster.guildName}
             createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
             syncedAt={roster.syncedAt}
             members={roster.members}
             announcement={roster.announcement ?? null}
+            customRules={roster.customRules ?? null}
             activityStats={roster.activityStats}
             inviteMemberCount={roster.inviteMemberCount}
             inviteOnlineCount={roster.inviteOnlineCount}

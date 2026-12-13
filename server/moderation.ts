@@ -35,7 +35,12 @@ export type ModAuditAction =
   | 'blacklist_add'
   | 'blacklist_remove'
   | 'announcement_set'
-  | 'announcement_clear';
+  | 'announcement_clear'
+  | 'sync_pull'
+  | 'channel_slowmode'
+  | 'rules_update'
+  | 'staff_note_add'
+  | 'staff_note_remove';
 
 export interface ModAuditEntry {
   id: string;
@@ -80,6 +85,28 @@ export interface DiscordVoiceChannel {
   position: number;
 }
 
+export interface DiscordTextChannel {
+  id: string;
+  name: string;
+  position: number;
+  rateLimitPerUser: number;
+}
+
+export interface CustomRuleItem {
+  id: string;
+  title: string;
+  summary: string;
+  detail: string;
+}
+
+export interface StaffNoteEntry {
+  id: string;
+  userId: string;
+  note: string;
+  authorName: string;
+  createdAt: string;
+}
+
 export interface DiscordBanItem {
   userId: string;
   username: string;
@@ -111,20 +138,35 @@ interface WarningsStore {
   entries: ModWarningEntry[];
 }
 
+interface StaffNotesStore {
+  updatedAt: string | null;
+  entries: StaffNoteEntry[];
+}
+
+interface CustomRulesStore {
+  updatedAt: string | null;
+  rules: CustomRuleItem[] | null;
+}
+
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const BLACKLIST_FILE = path.resolve(DATA_DIR, 'blacklist.json');
 const AUDIT_FILE = path.resolve(DATA_DIR, 'mod-audit.json');
 const WARNINGS_FILE = path.resolve(DATA_DIR, 'warnings.json');
+const STAFF_NOTES_FILE = path.resolve(DATA_DIR, 'staff-notes.json');
+const CUSTOM_RULES_FILE = path.resolve(DATA_DIR, 'custom-rules.json');
 const ANNOUNCEMENT_FILE = path.resolve(DATA_DIR, 'announcement.json');
 const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 
 const ADMINISTRATOR_BIT = 0x8n;
 const MAX_AUDIT_ENTRIES = 250;
 const MAX_WARNING_ENTRIES = 500;
+const MAX_STAFF_NOTES = 500;
 
 let blacklistStore: BlacklistStore = { guildId: null, updatedAt: null, entries: [] };
 let modAuditStore: ModAuditStore = { updatedAt: null, entries: [] };
 let warningsStore: WarningsStore = { updatedAt: null, entries: [] };
+let staffNotesStore: StaffNotesStore = { updatedAt: null, entries: [] };
+let customRulesStore: CustomRulesStore = { updatedAt: null, rules: null };
 let announcementStore: ServerAnnouncement | null = null;
 let adminAuthStore: AdminAuthStore | null = null;
 let cachedOwnerId: { guildId: string; ownerId: string | null; fetchedAt: number } = {
@@ -208,6 +250,34 @@ export async function loadModerationStores(): Promise<void> {
   }
 
   try {
+    const raw = await fs.readFile(STAFF_NOTES_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as StaffNotesStore;
+    if (parsed && Array.isArray(parsed.entries)) {
+      staffNotesStore = {
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+        entries: parsed.entries
+          .filter((n) => n && isValidDiscordSnowflake(n.userId) && typeof n.note === 'string')
+          .slice(0, MAX_STAFF_NOTES),
+      };
+    }
+  } catch {
+    // No prior staff notes
+  }
+
+  try {
+    const raw = await fs.readFile(CUSTOM_RULES_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as CustomRulesStore;
+    if (parsed && (Array.isArray(parsed.rules) || parsed.rules === null)) {
+      customRulesStore = {
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+        rules: Array.isArray(parsed.rules) ? parsed.rules.slice(0, 20) : null,
+      };
+    }
+  } catch {
+    // No custom rules override
+  }
+
+  try {
     const raw = await fs.readFile(ADMIN_AUTH_FILE, 'utf8');
     const parsed = JSON.parse(raw) as AdminAuthStore;
     if (parsed && typeof parsed.salt === 'string' && typeof parsed.passcodeHash === 'string') {
@@ -216,6 +286,56 @@ export async function loadModerationStores(): Promise<void> {
   } catch {
     // No stored admin passkey hash
   }
+}
+
+export function getStaffNotes(): StaffNoteEntry[] {
+  return staffNotesStore.entries;
+}
+
+export async function addStaffNote(
+  entry: Omit<StaffNoteEntry, 'id' | 'createdAt'>,
+): Promise<StaffNoteEntry> {
+  const full: StaffNoteEntry = {
+    ...entry,
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+  };
+  staffNotesStore.entries = [full, ...staffNotesStore.entries].slice(0, MAX_STAFF_NOTES);
+  staffNotesStore.updatedAt = full.createdAt;
+  await writeAtomicJson(STAFF_NOTES_FILE, 'staff-notes', staffNotesStore);
+  return full;
+}
+
+export async function removeStaffNote(noteId: string): Promise<StaffNoteEntry | null> {
+  const idx = staffNotesStore.entries.findIndex((n) => n.id === noteId);
+  if (idx < 0) return null;
+  const [removed] = staffNotesStore.entries.splice(idx, 1);
+  staffNotesStore.updatedAt = new Date().toISOString();
+  await writeAtomicJson(STAFF_NOTES_FILE, 'staff-notes', staffNotesStore);
+  return removed ?? null;
+}
+
+export function getCustomRules(): CustomRuleItem[] | null {
+  return customRulesStore.rules;
+}
+
+export async function setCustomRules(rules: CustomRuleItem[] | null): Promise<CustomRuleItem[] | null> {
+  const now = new Date().toISOString();
+  if (!rules || rules.length === 0) {
+    customRulesStore = { updatedAt: now, rules: null };
+  } else {
+    customRulesStore = {
+      updatedAt: now,
+      rules: rules.slice(0, 20).map((r, idx) => ({
+        id: cleanModText(r.id, 40) || `rule-${idx + 1}`,
+        title: cleanModText(r.title, 100),
+        summary: cleanModText(r.summary, 220),
+        detail: cleanModText(r.detail, 500),
+      })),
+    };
+  }
+  await writeAtomicJson(CUSTOM_RULES_FILE, 'custom-rules', customRulesStore);
+  return customRulesStore.rules;
 }
 
 export function getWarningEntries(): ModWarningEntry[] {
@@ -636,6 +756,61 @@ export async function discordFetchGuildVoiceChannels(): Promise<DiscordVoiceChan
       }));
   } catch {
     return [];
+  }
+}
+
+export async function discordFetchGuildTextChannels(): Promise<DiscordTextChannel[]> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) return [];
+  try {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/channels`, {
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    });
+    if (!res.ok) return [];
+    const raw = (await res.json()) as Array<{
+      id: string;
+      name: string;
+      type: number;
+      position?: number;
+      rate_limit_per_user?: number;
+    }>;
+    return raw
+      .filter((c) => isValidDiscordSnowflake(c.id) && (c.type === 0 || c.type === 5))
+      .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      .map((c) => ({
+        id: c.id,
+        name: cleanModText(c.name, 64),
+        position: c.position ?? 0,
+        rateLimitPerUser:
+          typeof c.rate_limit_per_user === 'number' && Number.isFinite(c.rate_limit_per_user)
+            ? Math.max(0, Math.round(c.rate_limit_per_user))
+            : 0,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function discordSetChannelSlowmode(
+  channelId: string,
+  seconds: number,
+  reason?: string,
+): Promise<void> {
+  if (!isValidDiscordSnowflake(channelId)) throw new Error('Invalid Discord channel ID.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const clamped = Math.max(0, Math.min(21_600, Math.round(seconds)));
+  const res = await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
+    method: 'PATCH',
+    headers: buildDiscordHeaders(cfg.token, reason),
+    body: JSON.stringify({ rate_limit_per_user: clamped }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to update channel slowmode'));
   }
 }
 

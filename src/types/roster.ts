@@ -73,6 +73,13 @@ export interface ServerAnnouncement {
   updatedAt: string;
 }
 
+export interface CustomRuleItem {
+  id: string;
+  title: string;
+  summary: string;
+  detail: string;
+}
+
 export interface RosterPayload {
   guildId: string | null;
   guildName: string;
@@ -83,6 +90,7 @@ export interface RosterPayload {
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
   announcement?: ServerAnnouncement | null;
+  customRules?: CustomRuleItem[] | null;
   activityStats?: ActivityStats | null;
   members: SyndicateMember[];
 }
@@ -152,6 +160,21 @@ export interface DiscordVoiceChannel {
   position: number;
 }
 
+export interface DiscordTextChannel {
+  id: string;
+  name: string;
+  position: number;
+  rateLimitPerUser: number;
+}
+
+export interface StaffNoteEntry {
+  id: string;
+  userId: string;
+  note: string;
+  authorName: string;
+  createdAt: string;
+}
+
 export interface DiscordBanItem {
   userId: string;
   username: string;
@@ -183,7 +206,12 @@ export type ModAuditAction =
   | 'blacklist_add'
   | 'blacklist_remove'
   | 'announcement_set'
-  | 'announcement_clear';
+  | 'announcement_clear'
+  | 'sync_pull'
+  | 'channel_slowmode'
+  | 'rules_update'
+  | 'staff_note_add'
+  | 'staff_note_remove';
 
 export interface ModAuditEntry {
   id: string;
@@ -203,7 +231,10 @@ export interface ModOverviewPayload {
   memberModStates: Record<string, MemberModState>;
   roles: DiscordGuildRole[];
   voiceChannels: DiscordVoiceChannel[];
+  textChannels: DiscordTextChannel[];
   warnings: ModWarningEntry[];
+  staffNotes: StaffNoteEntry[];
+  customRules: CustomRuleItem[] | null;
   announcement: ServerAnnouncement | null;
   blacklist: BlacklistEntry[];
   bans: DiscordBanItem[];

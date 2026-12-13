@@ -2,19 +2,23 @@ import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown, Copy, Feather, RotateCcw } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
+import type { CustomRuleItem } from '../types/roster';
 import { soundEngine } from '../utils/soundEngine';
 import { PhysicalButton, triggerHaptic } from './PhysicalControl';
 
 interface RulesPanelProps {
   lang: Language;
+  customRules?: CustomRuleItem[] | null;
 }
 
 const SIGNED_STORAGE_KEY = 'mafia-rules-signed-at';
 
-export function RulesPanel({ lang }: RulesPanelProps) {
+export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
   const copy = getCopy(lang);
   const prefersReducedMotion = useReducedMotion();
-  const [expandedRuleId, setExpandedRuleId] = useState<string | null>(copy.rulesList[0]?.id ?? null);
+  const hasCustomRules = Boolean(customRules && customRules.length > 0);
+  const activeRules = hasCustomRules ? customRules! : copy.rulesList;
+  const [expandedRuleId, setExpandedRuleId] = useState<string | null>(activeRules[0]?.id ?? null);
   const [copiedRules, setCopiedRules] = useState(false);
   const [signedAt, setSignedAt] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -60,7 +64,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
     const text = [
       copy.rulesHeading,
       '',
-      ...copy.rulesList.map(
+      ...activeRules.map(
         (rule, idx) => `${idx + 1}. ${rule.title} — ${rule.summary}\n   ${rule.detail}`,
       ),
     ].join('\n');
@@ -108,6 +112,11 @@ export function RulesPanel({ lang }: RulesPanelProps) {
           <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
             {copy.rulesSubheading}
           </p>
+          {hasCustomRules && (
+            <p className="mt-1.5 font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
+              {copy.rulesEditedNotice}
+            </p>
+          )}
         </div>
 
         <PhysicalButton
@@ -116,7 +125,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
           tiltStrength={6}
           hapticMs={7}
           soundMode="none"
-          className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-2 border border-neutral-400/80 px-3.5 py-2 font-mono text-[11px] tracking-wider text-neutral-900 uppercase transition-colors hover:border-neutral-950 hover:bg-neutral-950 hover:text-white dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-white dark:hover:bg-white dark:hover:text-neutral-950"
+          className="btn-keycap min-h-[38px] shrink-0 cursor-pointer gap-2 px-3.5 py-2 font-mono text-[10.5px] tracking-wider uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
         >
           {copiedRules ? (
             <>
@@ -133,7 +142,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
       </div>
 
       <ol className="divide-y divide-neutral-200 pt-2 dark:divide-neutral-800/90">
-        {copy.rulesList.map((rule, index) => {
+        {activeRules.map((rule, index) => {
           const isExpanded = expandedRuleId === rule.id;
           return (
             <motion.li
@@ -213,7 +222,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
       </ol>
 
       {/* Sworn Family Code Fountain-Pen Signature Box */}
-      <div className="mt-6 flex flex-col items-stretch justify-between gap-4 border border-neutral-300/80 bg-neutral-950/[0.02] p-4 dark:border-neutral-800 dark:bg-white/[0.02] sm:flex-row sm:items-center sm:px-5 sm:py-4">
+      <div className="mt-6 flex flex-col items-stretch justify-between gap-4 rounded-xl border border-neutral-300/80 bg-neutral-950/[0.02] p-4 dark:border-neutral-800 dark:bg-white/[0.02] sm:flex-row sm:items-center sm:px-5 sm:py-4">
         <div className="flex min-w-0 flex-1 items-end gap-3">
           <span className="font-display text-lg font-semibold text-neutral-500 italic select-none dark:text-neutral-500">
             X
@@ -252,7 +261,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
                 initial={prefersReducedMotion ? { opacity: 1 } : { scale: 1.18, opacity: 0, rotate: -3 }}
                 animate={{ scale: 1, opacity: 1, rotate: -1.5 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                className="inline-flex items-center gap-1.5 border border-neutral-900 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-950 uppercase tabular-nums dark:border-neutral-200 dark:text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-900 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-950 uppercase tabular-nums dark:border-neutral-200 dark:text-white"
               >
                 <Check className="h-3 w-3" aria-hidden="true" />
                 <span>{copy.rulesSignedStatus(formattedSignDate)}</span>
@@ -262,7 +271,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
                 onClick={handleClearSign}
                 aria-label={copy.rulesClearSignLabel}
                 title={copy.rulesClearSignLabel}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm text-neutral-500 transition-colors hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:text-neutral-400 dark:hover:text-white dark:focus-visible:outline-white"
+                className="btn-keycap h-8 w-8 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -274,7 +283,7 @@ export function RulesPanel({ lang }: RulesPanelProps) {
               tiltStrength={7}
               hapticMs={10}
               soundMode="none"
-              className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-2 border border-neutral-950 bg-neutral-950 px-3.5 py-1.5 font-mono text-[10.5px] font-medium tracking-[0.14em] text-white uppercase whitespace-nowrap transition-colors hover:bg-neutral-800 dark:border-white dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+              className="btn-keycap-primary min-h-[38px] shrink-0 cursor-pointer gap-2 px-3.5 py-1.5 font-mono text-[10.5px] font-medium tracking-[0.14em] uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
             >
               <Feather className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
               <span className="relative z-10">{copy.rulesSignAction}</span>

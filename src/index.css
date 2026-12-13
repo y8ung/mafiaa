@@ -255,6 +255,256 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
   pointer-events: none !important;
 }
 
+@layer components {
+  .dock-tray {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    border: 1px solid rgba(16, 16, 14, 0.16);
+    background: linear-gradient(180deg, rgba(247, 246, 241, 0.96) 0%, rgba(233, 232, 226, 0.94) 100%);
+    box-shadow:
+      inset 0 1px 2px rgba(16, 16, 14, 0.08),
+      0 10px 26px rgba(12, 12, 10, 0.08),
+      0 1px 0 rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(8px);
+  }
+
+  .dark .dock-tray {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: linear-gradient(180deg, rgba(19, 19, 23, 0.94) 0%, rgba(10, 10, 13, 0.96) 100%);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.65),
+      0 12px 30px rgba(0, 0, 0, 0.6),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .dock-key {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    transition:
+      color 160ms ease,
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 160ms ease;
+  }
+
+  .dock-key:active:not(:disabled) {
+    transform: translateY(1px) scale(0.98);
+  }
+
+  .dock-key-pill-active {
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(180deg, #1b1b1f 0%, #09090b 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 2px 6px rgba(0, 0, 0, 0.28);
+  }
+
+  .dark .dock-key-pill-active {
+    border-color: rgba(16, 16, 14, 0.14);
+    background: linear-gradient(180deg, #ffffff 0%, #e7e5df 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 2px 8px rgba(0, 0, 0, 0.48);
+  }
+
+  .btn-keycap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    border: 1px solid rgba(16, 16, 14, 0.18);
+    background: linear-gradient(180deg, #ffffff 0%, #f1f0ea 100%);
+    color: #171717;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 1.5px 0 rgba(16, 16, 14, 0.14),
+      0 4px 10px rgba(12, 12, 10, 0.05);
+    transition:
+      border-color 150ms ease,
+      background 150ms ease,
+      color 150ms ease,
+      box-shadow 140ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  .btn-keycap:hover:not(:disabled) {
+    border-color: rgba(10, 10, 10, 0.72);
+    background: linear-gradient(180deg, #ffffff 0%, #eae8e1 100%);
+    color: #0a0a0a;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 2px 0 rgba(10, 10, 10, 0.24),
+      0 6px 14px rgba(12, 12, 10, 0.09);
+  }
+
+  .btn-keycap:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow:
+      inset 0 1.5px 2px rgba(12, 12, 10, 0.14),
+      0 0 0 rgba(12, 12, 10, 0.1);
+  }
+
+  .btn-keycap:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .dark .btn-keycap {
+    border-color: rgba(255, 255, 255, 0.15);
+    background: linear-gradient(180deg, #1a1a1f 0%, #101014 100%);
+    color: #e5e5e5;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 1.5px 0 rgba(0, 0, 0, 0.85),
+      0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  .dark .btn-keycap:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.55);
+    background: linear-gradient(180deg, #232329 0%, #15151a 100%);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 2px 0 rgba(0, 0, 0, 0.95),
+      0 6px 16px rgba(0, 0, 0, 0.55);
+  }
+
+  .dark .btn-keycap:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow:
+      inset 0 2px 3px rgba(0, 0, 0, 0.8),
+      0 0 0 rgba(0, 0, 0, 0.5);
+  }
+
+  .btn-keycap-primary,
+  .btn-keycap-active {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    border: 1px solid #09090b;
+    background: linear-gradient(180deg, #212126 0%, #09090b 100%);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 2px 0 rgba(0, 0, 0, 0.45),
+      0 6px 14px rgba(0, 0, 0, 0.18);
+    transition:
+      border-color 150ms ease,
+      background 150ms ease,
+      color 150ms ease,
+      box-shadow 140ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  .btn-keycap-primary:hover:not(:disabled),
+  .btn-keycap-active:hover:not(:disabled) {
+    background: linear-gradient(180deg, #2b2b31 0%, #111114 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 2px 0 rgba(0, 0, 0, 0.55),
+      0 8px 18px rgba(0, 0, 0, 0.22);
+  }
+
+  .btn-keycap-primary:active:not(:disabled),
+  .btn-keycap-active:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65);
+  }
+
+  .btn-keycap-primary:disabled,
+  .btn-keycap-active:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .dark .btn-keycap-primary,
+  .dark .btn-keycap-active {
+    border-color: #ffffff;
+    background: linear-gradient(180deg, #ffffff 0%, #e7e5df 100%);
+    color: #09090b;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 2px 0 rgba(255, 255, 255, 0.28),
+      0 6px 16px rgba(0, 0, 0, 0.52);
+  }
+
+  .dark .btn-keycap-primary:hover:not(:disabled),
+  .dark .btn-keycap-active:hover:not(:disabled) {
+    background: linear-gradient(180deg, #ffffff 0%, #f2f1ec 100%);
+  }
+
+  .dark .btn-keycap-primary:active:not(:disabled),
+  .dark .btn-keycap-active:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  .btn-keycap-danger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    border: 1px solid rgba(153, 27, 27, 0.45);
+    background: linear-gradient(180deg, rgba(254, 242, 242, 0.96) 0%, rgba(254, 226, 226, 0.9) 100%);
+    color: #7f1d1d;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      0 1.5px 0 rgba(127, 29, 29, 0.2);
+    transition:
+      border-color 150ms ease,
+      background 150ms ease,
+      color 150ms ease,
+      box-shadow 140ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  .btn-keycap-danger:hover:not(:disabled) {
+    border-color: #7f1d1d;
+    background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
+    color: #ffffff;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 2px 0 rgba(69, 10, 10, 0.45);
+  }
+
+  .btn-keycap-danger:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-keycap-danger:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .dark .btn-keycap-danger {
+    border-color: rgba(248, 113, 113, 0.38);
+    background: linear-gradient(180deg, rgba(127, 29, 29, 0.34) 0%, rgba(69, 10, 10, 0.45) 100%);
+    color: #fecaca;
+    box-shadow:
+      inset 0 1px 0 rgba(254, 202, 202, 0.14),
+      0 1.5px 0 rgba(0, 0, 0, 0.75);
+  }
+
+  .dark .btn-keycap-danger:hover:not(:disabled) {
+    border-color: #fca5a5;
+    background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+    color: #ffffff;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
