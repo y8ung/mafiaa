@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
+import { useGraphics } from '../context/GraphicsContext';
 import type { ThemeMode } from '../i18n';
 
 interface DustMote {
@@ -29,6 +30,8 @@ interface ArchivalAtmosphereProps {
 export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const atmosphereMode = prefersReducedMotion ? 'off' : features.atmosphere;
   const themeRef = useRef(theme);
   const openRef = useRef(isOpen);
 
@@ -41,7 +44,8 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
   }, [isOpen]);
 
   useEffect(() => {
-    if (prefersReducedMotion || typeof window === 'undefined') return;
+    if (atmosphereMode === 'off' || typeof window === 'undefined') return;
+    const isLite = atmosphereMode === 'lite';
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -49,12 +53,12 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(2, window.devicePixelRatio || 1);
+    let dpr = isLite ? 1 : Math.min(2, window.devicePixelRatio || 1);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = isLite ? 1 : Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -64,7 +68,7 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
 
     resize();
 
-    const count = width < 640 ? 22 : 34;
+    const count = isLite ? 10 : width < 640 ? 22 : 34;
     const motes: DustMote[] = Array.from({ length: count }, () => ({
       x: Math.random() * width,
       y: Math.random() * height,
@@ -118,6 +122,7 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
     let rafId = 0;
     let paused = document.hidden;
     let frameTime = 0;
+    let lastDrawTime = 0;
 
     const onVisibility = () => {
       paused = document.hidden;
@@ -160,11 +165,17 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
       }
     };
 
-    const tick = () => {
+    const tick = (now: number) => {
       if (paused) {
         rafId = 0;
         return;
       }
+
+      if (isLite && now - lastDrawTime < 32) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      lastDrawTime = now;
 
       frameTime += 1;
       ctx.clearRect(0, 0, width, height);
@@ -176,25 +187,27 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
       const baseRgb = isDark ? '245, 245, 240' : '24, 24, 22';
       const intensity = openRef.current ? 0.55 : 0.9;
 
-      drawLightShafts(isDark, frameTime, intensity);
+      if (!isLite) {
+        drawLightShafts(isDark, frameTime, intensity);
 
-      // Update and render expanding air shockwaves from clicks/taps
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const wave = shockwaves[i];
-        wave.r += 7.2;
-        const progress = wave.r / wave.maxR;
-        wave.alpha = (1 - progress) * (isDark ? 0.16 : 0.14);
+        // Update and render expanding air shockwaves from clicks/taps
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const wave = shockwaves[i];
+          wave.r += 7.2;
+          const progress = wave.r / wave.maxR;
+          wave.alpha = (1 - progress) * (isDark ? 0.16 : 0.14);
 
-        if (progress >= 1) {
-          shockwaves.splice(i, 1);
-          continue;
+          if (progress >= 1) {
+            shockwaves.splice(i, 1);
+            continue;
+          }
+
+          ctx.beginPath();
+          ctx.arc(wave.x, wave.y, wave.r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${baseRgb}, ${wave.alpha.toFixed(3)})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
         }
-
-        ctx.beginPath();
-        ctx.arc(wave.x, wave.y, wave.r, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(${baseRgb}, ${wave.alpha.toFixed(3)})`;
-        ctx.lineWidth = 1;
-        ctx.stroke();
       }
 
       for (const m of motes) {
@@ -272,9 +285,11 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
     };
 
     window.addEventListener('resize', resize, { passive: true });
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    if (!isLite) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerdown', onPointerDown, { passive: true });
+      window.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    }
     document.addEventListener('visibilitychange', onVisibility);
 
     if (!paused) {
@@ -284,14 +299,16 @@ export function ArchivalAtmosphere({ theme, isOpen }: ArchivalAtmosphereProps) {
     return () => {
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerleave', onPointerLeave);
+      if (!isLite) {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointerleave', onPointerLeave);
+      }
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [prefersReducedMotion]);
+  }, [atmosphereMode]);
 
-  if (prefersReducedMotion) return null;
+  if (atmosphereMode === 'off') return null;
 
   return (
     <canvas

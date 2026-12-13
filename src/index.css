@@ -259,25 +259,19 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
   .dock-tray {
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     padding: 3px;
-    border-radius: 12px;
-    border: 1px solid rgba(16, 16, 14, 0.16);
-    background: linear-gradient(180deg, rgba(247, 246, 241, 0.96) 0%, rgba(233, 232, 226, 0.94) 100%);
-    box-shadow:
-      inset 0 1px 2px rgba(16, 16, 14, 0.08),
-      0 10px 26px rgba(12, 12, 10, 0.08),
-      0 1px 0 rgba(255, 255, 255, 0.8);
+    border-radius: 3px;
+    border: 1px solid rgba(12, 12, 10, 0.24);
+    background: rgba(247, 245, 238, 0.94);
+    box-shadow: 2px 2px 0 rgba(12, 12, 10, 0.08);
     backdrop-filter: blur(8px);
   }
 
   .dark .dock-tray {
-    border-color: rgba(255, 255, 255, 0.14);
-    background: linear-gradient(180deg, rgba(19, 19, 23, 0.94) 0%, rgba(10, 10, 13, 0.96) 100%);
-    box-shadow:
-      inset 0 1px 2px rgba(0, 0, 0, 0.65),
-      0 12px 30px rgba(0, 0, 0, 0.6),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(13, 13, 16, 0.94);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55);
   }
 
   .dock-key {
@@ -285,32 +279,29 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
+    border-radius: 2px;
     transition:
-      color 160ms ease,
-      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 160ms ease;
+      color 140ms ease,
+      background-color 140ms ease,
+      transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 140ms ease;
   }
 
   .dock-key:active:not(:disabled) {
-    transform: translateY(1px) scale(0.98);
+    transform: scale(0.975);
   }
 
   .dock-key-pill-active {
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: linear-gradient(180deg, #1b1b1f 0%, #09090b 100%);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 2px 6px rgba(0, 0, 0, 0.28);
+    border-radius: 2px;
+    border: 1px solid #09090b;
+    background: #0c0c0e;
+    box-shadow: inset 0 -1.5px 0 rgba(255, 255, 255, 0.26);
   }
 
   .dark .dock-key-pill-active {
-    border-color: rgba(16, 16, 14, 0.14);
-    background: linear-gradient(180deg, #ffffff 0%, #e7e5df 100%);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      0 2px 8px rgba(0, 0, 0, 0.48);
+    border-color: #f4f2eb;
+    background: #f4f2eb;
+    box-shadow: inset 0 -1.5px 0 rgba(12, 12, 10, 0.28);
   }
 
   .btn-keycap {
@@ -318,70 +309,56 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 9px;
-    border: 1px solid rgba(16, 16, 14, 0.18);
-    background: linear-gradient(180deg, #ffffff 0%, #f1f0ea 100%);
-    color: #171717;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      0 1.5px 0 rgba(16, 16, 14, 0.14),
-      0 4px 10px rgba(12, 12, 10, 0.05);
+    border-radius: 2px;
+    border: 1px solid rgba(12, 12, 10, 0.3);
+    background: #fbfaf6;
+    color: #141413;
+    box-shadow: 2px 2px 0 rgba(12, 12, 10, 0.1);
     transition:
-      border-color 150ms ease,
-      background 150ms ease,
-      color 150ms ease,
-      box-shadow 140ms ease,
-      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 150ms ease;
+      border-color 140ms ease,
+      background-color 140ms ease,
+      color 140ms ease,
+      box-shadow 130ms ease,
+      transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 140ms ease;
   }
 
   .btn-keycap:hover:not(:disabled) {
-    border-color: rgba(10, 10, 10, 0.72);
-    background: linear-gradient(180deg, #ffffff 0%, #eae8e1 100%);
-    color: #0a0a0a;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 1),
-      0 2px 0 rgba(10, 10, 10, 0.24),
-      0 6px 14px rgba(12, 12, 10, 0.09);
+    border-color: #09090b;
+    background: #ffffff;
+    color: #09090b;
+    box-shadow: 2px 2px 0 rgba(9, 9, 11, 0.85);
+    transform: translate(-0.5px, -0.5px);
   }
 
   .btn-keycap:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow:
-      inset 0 1.5px 2px rgba(12, 12, 10, 0.14),
-      0 0 0 rgba(12, 12, 10, 0.1);
+    transform: translate(1px, 1px);
+    box-shadow: 0 0 0 transparent;
   }
 
   .btn-keycap:disabled {
-    opacity: 0.42;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 
   .dark .btn-keycap {
-    border-color: rgba(255, 255, 255, 0.15);
-    background: linear-gradient(180deg, #1a1a1f 0%, #101014 100%);
-    color: #e5e5e5;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.08),
-      0 1.5px 0 rgba(0, 0, 0, 0.85),
-      0 4px 12px rgba(0, 0, 0, 0.4);
+    border-color: rgba(255, 255, 255, 0.24);
+    background: #101014;
+    color: #e7e5df;
+    box-shadow: 2px 2px 0 rgba(255, 255, 255, 0.08);
   }
 
   .dark .btn-keycap:hover:not(:disabled) {
-    border-color: rgba(255, 255, 255, 0.55);
-    background: linear-gradient(180deg, #232329 0%, #15151a 100%);
+    border-color: rgba(255, 255, 255, 0.88);
+    background: #18181d;
     color: #ffffff;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 2px 0 rgba(0, 0, 0, 0.95),
-      0 6px 16px rgba(0, 0, 0, 0.55);
+    box-shadow: 2px 2px 0 rgba(255, 255, 255, 0.72);
+    transform: translate(-0.5px, -0.5px);
   }
 
   .dark .btn-keycap:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow:
-      inset 0 2px 3px rgba(0, 0, 0, 0.8),
-      0 0 0 rgba(0, 0, 0, 0.5);
+    transform: translate(1px, 1px);
+    box-shadow: 0 0 0 transparent;
   }
 
   .btn-keycap-primary,
@@ -390,64 +367,68 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 9px;
+    border-radius: 2px;
     border: 1px solid #09090b;
-    background: linear-gradient(180deg, #212126 0%, #09090b 100%);
-    color: #ffffff;
+    background: #0c0c0e;
+    color: #faf9f5;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      0 2px 0 rgba(0, 0, 0, 0.45),
-      0 6px 14px rgba(0, 0, 0, 0.18);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+      2px 2px 0 rgba(12, 12, 10, 0.24);
     transition:
-      border-color 150ms ease,
-      background 150ms ease,
-      color 150ms ease,
-      box-shadow 140ms ease,
-      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 150ms ease;
+      border-color 140ms ease,
+      background-color 140ms ease,
+      color 140ms ease,
+      box-shadow 130ms ease,
+      transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 140ms ease;
   }
 
   .btn-keycap-primary:hover:not(:disabled),
   .btn-keycap-active:hover:not(:disabled) {
-    background: linear-gradient(180deg, #2b2b31 0%, #111114 100%);
+    background: #1b1b20;
+    color: #ffffff;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.26),
-      0 2px 0 rgba(0, 0, 0, 0.55),
-      0 8px 18px rgba(0, 0, 0, 0.22);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+      3px 3px 0 rgba(9, 9, 11, 0.36);
+    transform: translate(-0.5px, -0.5px);
   }
 
   .btn-keycap-primary:active:not(:disabled),
   .btn-keycap-active:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.65);
+    transform: translate(1px, 1px);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
 
   .btn-keycap-primary:disabled,
   .btn-keycap-active:disabled {
-    opacity: 0.42;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 
   .dark .btn-keycap-primary,
   .dark .btn-keycap-active {
-    border-color: #ffffff;
-    background: linear-gradient(180deg, #ffffff 0%, #e7e5df 100%);
+    border-color: #f4f2eb;
+    background: #f4f2eb;
     color: #09090b;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 1),
-      0 2px 0 rgba(255, 255, 255, 0.28),
-      0 6px 16px rgba(0, 0, 0, 0.52);
+      inset 0 0 0 1px rgba(12, 12, 10, 0.12),
+      2px 2px 0 rgba(255, 255, 255, 0.2);
   }
 
   .dark .btn-keycap-primary:hover:not(:disabled),
   .dark .btn-keycap-active:hover:not(:disabled) {
-    background: linear-gradient(180deg, #ffffff 0%, #f2f1ec 100%);
+    background: #ffffff;
+    color: #09090b;
+    box-shadow:
+      inset 0 0 0 1px rgba(12, 12, 10, 0.18),
+      3px 3px 0 rgba(255, 255, 255, 0.35);
+    transform: translate(-0.5px, -0.5px);
   }
 
   .dark .btn-keycap-primary:active:not(:disabled),
   .dark .btn-keycap-active:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.25);
+    transform: translate(1px, 1px);
+    box-shadow: inset 0 0 0 1px rgba(12, 12, 10, 0.12);
   }
 
   .btn-keycap-danger {
@@ -455,53 +436,51 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 9px;
-    border: 1px solid rgba(153, 27, 27, 0.45);
-    background: linear-gradient(180deg, rgba(254, 242, 242, 0.96) 0%, rgba(254, 226, 226, 0.9) 100%);
+    border-radius: 2px;
+    border: 1px solid rgba(153, 27, 27, 0.52);
+    background: #fdf6f6;
     color: #7f1d1d;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.85),
-      0 1.5px 0 rgba(127, 29, 29, 0.2);
+    box-shadow: 2px 2px 0 rgba(127, 29, 29, 0.14);
     transition:
-      border-color 150ms ease,
-      background 150ms ease,
-      color 150ms ease,
-      box-shadow 140ms ease,
-      transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 150ms ease;
+      border-color 140ms ease,
+      background-color 140ms ease,
+      color 140ms ease,
+      box-shadow 130ms ease,
+      transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 140ms ease;
   }
 
   .btn-keycap-danger:hover:not(:disabled) {
     border-color: #7f1d1d;
-    background: linear-gradient(180deg, #991b1b 0%, #7f1d1d 100%);
+    background: #881337;
     color: #ffffff;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      0 2px 0 rgba(69, 10, 10, 0.45);
+    box-shadow: 2px 2px 0 rgba(69, 10, 10, 0.5);
+    transform: translate(-0.5px, -0.5px);
   }
 
   .btn-keycap-danger:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translate(1px, 1px);
+    box-shadow: 0 0 0 transparent;
   }
 
   .btn-keycap-danger:disabled {
-    opacity: 0.42;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 
   .dark .btn-keycap-danger {
-    border-color: rgba(248, 113, 113, 0.38);
-    background: linear-gradient(180deg, rgba(127, 29, 29, 0.34) 0%, rgba(69, 10, 10, 0.45) 100%);
+    border-color: rgba(248, 113, 113, 0.45);
+    background: rgba(127, 29, 29, 0.22);
     color: #fecaca;
-    box-shadow:
-      inset 0 1px 0 rgba(254, 202, 202, 0.14),
-      0 1.5px 0 rgba(0, 0, 0, 0.75);
+    box-shadow: 2px 2px 0 rgba(248, 113, 113, 0.14);
   }
 
   .dark .btn-keycap-danger:hover:not(:disabled) {
     border-color: #fca5a5;
-    background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+    background: #b91c1c;
     color: #ffffff;
+    box-shadow: 2px 2px 0 rgba(254, 202, 202, 0.3);
+    transform: translate(-0.5px, -0.5px);
   }
 }
 
@@ -514,3 +493,129 @@ body[data-loupe-active="true"] .scroll-sheet [data-loupe-focus="true"]:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Performance tiers for phones, tablets, and low-GPU devices */
+html[data-graphics="low"] .perspective-stage {
+  perspective: none;
+}
+
+html[data-graphics="low"] .dock-tray,
+html[data-graphics="low"] .backdrop-blur-xs,
+html[data-graphics="low"] [class*="backdrop-blur"],
+html[data-graphics="medium"] .dock-tray,
+html[data-graphics="medium"] .backdrop-blur-xs,
+html[data-graphics="medium"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-graphics="low"] .stage-canvas {
+  background-image: none;
+}
+
+html[data-graphics="low"] .scroll-sheet {
+  background-image: none;
+  box-shadow:
+    0 10px 26px rgba(12, 12, 10, 0.12),
+    0 0 0 1px rgba(12, 12, 10, 0.08);
+}
+
+html.dark[data-graphics="low"] .scroll-sheet {
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+html[data-graphics="low"] .dock-tray,
+html[data-graphics="low"] .btn-keycap,
+html[data-graphics="low"] .btn-keycap-primary,
+html[data-graphics="low"] .btn-keycap-active,
+html[data-graphics="low"] .btn-keycap-danger {
+  box-shadow: none;
+}
+
+html.dark[data-graphics="low"] .dock-tray,
+html.dark[data-graphics="low"] .btn-keycap,
+html.dark[data-graphics="low"] .btn-keycap-primary,
+html.dark[data-graphics="low"] .btn-keycap-active,
+html.dark[data-graphics="low"] .btn-keycap-danger {
+  box-shadow: none;
+}
+
+html[data-graphics="medium"] .scroll-sheet {
+  box-shadow:
+    inset 0 18px 26px -16px rgba(12, 12, 10, 0.16),
+    0 18px 42px rgba(12, 12, 10, 0.14),
+    0 0 0 1px rgba(12, 12, 10, 0.07);
+}
+
+html.dark[data-graphics="medium"] .scroll-sheet {
+  box-shadow:
+    inset 0 18px 26px -16px rgba(0, 0, 0, 0.8),
+    0 20px 48px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* Reading scale typographic tokens for A- / A / A+ inside the scroll */
+[data-reading-scale="sm"] {
+  --text-xs: 0.65rem;
+  --text-sm: 0.76rem;
+  --text-base: 0.875rem;
+  --text-lg: 0.975rem;
+  --text-xl: 1.08rem;
+  --text-2xl: 1.28rem;
+  --text-3xl: 1.56rem;
+  --text-4xl: 1.88rem;
+}
+
+[data-reading-scale="sm"] .text-\[9\.5px\] {
+  font-size: 8.5px;
+}
+
+[data-reading-scale="sm"] .text-\[10px\] {
+  font-size: 9px;
+}
+
+[data-reading-scale="sm"] .text-\[10\.5px\] {
+  font-size: 9.5px;
+}
+
+[data-reading-scale="sm"] .text-\[11px\] {
+  font-size: 10px;
+}
+
+[data-reading-scale="sm"] .text-\[12px\] {
+  font-size: 10.5px;
+}
+
+[data-reading-scale="lg"] {
+  --text-xs: 0.89rem;
+  --text-sm: 1.04rem;
+  --text-base: 1.2rem;
+  --text-lg: 1.35rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.78rem;
+  --text-3xl: 2.2rem;
+  --text-4xl: 2.65rem;
+}
+
+[data-reading-scale="lg"] .text-\[9\.5px\] {
+  font-size: 11.5px;
+}
+
+[data-reading-scale="lg"] .text-\[10px\] {
+  font-size: 12px;
+}
+
+[data-reading-scale="lg"] .text-\[10\.5px\] {
+  font-size: 12.5px;
+}
+
+[data-reading-scale="lg"] .text-\[11px\] {
+  font-size: 13px;
+}
+
+[data-reading-scale="lg"] .text-\[12px\] {
+  font-size: 14px;
+}
+

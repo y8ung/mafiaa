@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Moon, Shield, ShieldCheck, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Moon, Shield, ShieldCheck, SlidersHorizontal, Sun, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { GraphicsProvider } from './context/GraphicsContext';
 import { ArchivalAtmosphere } from './components/ArchivalAtmosphere';
+import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 import { OwnerAuthModal } from './components/OwnerAuthModal';
 import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
 import { ScrollArtifact } from './components/ScrollArtifact';
@@ -44,6 +46,14 @@ const DEFAULT_AUTH_STATUS: AuthStatusPayload = {
 };
 
 export default function App() {
+  return (
+    <GraphicsProvider>
+      <AppContent />
+    </GraphicsProvider>
+  );
+}
+
+function AppContent() {
   const [isOpen, setIsOpen] = useState(false);
   const [roster, setRoster] = useState<RosterPayload>(EMPTY_ROSTER);
   const [isLoading, setIsLoading] = useState(true);
@@ -51,6 +61,7 @@ export default function App() {
   const [hasError, setHasError] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatusPayload>(DEFAULT_AUTH_STATUS);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isGraphicsModalOpen, setIsGraphicsModalOpen] = useState(false);
   const [requestedModTick, setRequestedModTick] = useState(0);
   const [deepLinkMemberId, setDeepLinkMemberId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -273,7 +284,7 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Redesigned Engraved Keycap & Segmented Instrument Dock */}
+        {/* Engraved Archival Plate & Segmented Control Dock */}
         <motion.div
           dir="ltr"
           initial={{ opacity: 0, y: -10 }}
@@ -293,14 +304,14 @@ export default function App() {
             }}
             aria-label={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
             title={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
-            className={`h-10 cursor-pointer gap-1.5 px-3 font-mono text-[10.5px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+            className={`h-10 cursor-pointer gap-1.5 px-3 font-mono text-[10.5px] font-medium tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
               authStatus.isAdmin ? 'btn-keycap-primary' : 'btn-keycap'
             }`}
           >
             {authStatus.isAdmin ? (
               <ShieldCheck className="relative z-10 h-3.5 w-3.5 shrink-0" />
             ) : (
-              <Shield className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-80" />
+              <Shield className="relative z-10 h-3.5 w-3.5 shrink-0 opacity-85" />
             )}
             {authStatus.isAdmin && (
               <span className="relative z-10 hidden lg:inline">{copy.modDeskLabel}</span>
@@ -325,7 +336,24 @@ export default function App() {
             )}
           </PhysicalButton>
 
-          {/* Language Segmented Keycaps */}
+          <PhysicalButton
+            magneticStrength={1.6}
+            tiltStrength={8}
+            hapticMs={6}
+            soundMode="none"
+            onClick={() => {
+              triggerHaptic(6);
+              soundEngine.playDrawerShift(true);
+              setIsGraphicsModalOpen(true);
+            }}
+            aria-label={copy.graphicsModalTitle}
+            title={copy.graphicsModalTitle}
+            className="btn-keycap h-10 w-10 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+          >
+            <SlidersHorizontal className="relative z-10 h-3.5 w-3.5" />
+          </PhysicalButton>
+
+          {/* Language Segmented Control */}
           <div role="group" aria-label="Language" className="dock-tray">
             {(['en', 'ar'] as const).map((code) => {
               const active = lang === code;
@@ -336,34 +364,28 @@ export default function App() {
                   tiltStrength={8}
                   hapticMs={6}
                   onClick={() => setLang(code)}
-                  className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
+                  className={`dock-key h-8 cursor-pointer px-3 text-[11px] font-medium tracking-[0.12em] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3.5 ${
+                    code === 'en' ? 'font-mono uppercase' : 'tracking-normal'
+                  } ${
                     active
-                      ? 'text-white dark:text-neutral-950'
+                      ? 'text-[#faf9f5] dark:text-neutral-950'
                       : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="lang-active-bg"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                       className="dock-key-pill-active absolute inset-0"
                     />
                   )}
-                  <span
-                    aria-hidden="true"
-                    className={`relative z-10 h-1.5 w-1.5 rounded-full transition-colors ${
-                      active
-                        ? 'bg-white/90 dark:bg-neutral-950/90'
-                        : 'bg-neutral-400/50 dark:bg-neutral-600/70'
-                    }`}
-                  />
                   <span className="relative z-10">{code === 'en' ? 'EN' : 'العربية'}</span>
                 </PhysicalButton>
               );
             })}
           </div>
 
-          {/* Dark / White Mode Segmented Keycaps */}
+          {/* Dark / Light Mode Segmented Control */}
           <div role="group" aria-label="Theme mode" className="dock-tray">
             <PhysicalButton
               magneticStrength={1.5}
@@ -372,16 +394,16 @@ export default function App() {
               soundMode="toggle-dark"
               onClick={() => applyTheme('dark')}
               aria-label={copy.darkLabel}
-              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
+              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
                 theme === 'dark'
-                  ? 'text-white dark:text-neutral-950'
+                  ? 'text-[#faf9f5] dark:text-neutral-950'
                   : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
               }`}
             >
               {theme === 'dark' && (
                 <motion.span
                   layoutId="theme-active-bg"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                   className="dock-key-pill-active absolute inset-0"
                 />
               )}
@@ -401,16 +423,16 @@ export default function App() {
               soundMode="toggle-bright"
               onClick={() => applyTheme('light')}
               aria-label={copy.lightLabel}
-              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
+              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
                 theme === 'light'
-                  ? 'text-white dark:text-neutral-950'
+                  ? 'text-[#faf9f5] dark:text-neutral-950'
                   : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
               }`}
             >
               {theme === 'light' && (
                 <motion.span
                   layoutId="theme-active-bg"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                   className="dock-key-pill-active absolute inset-0"
                 />
               )}
@@ -471,6 +493,11 @@ export default function App() {
               soundEngine.playDrawerShift(true);
               setIsAuthModalOpen(true);
             }}
+            onOpenGraphics={() => {
+              triggerHaptic(6);
+              soundEngine.playDrawerShift(true);
+              setIsGraphicsModalOpen(true);
+            }}
           />
         </main>
 
@@ -487,6 +514,11 @@ export default function App() {
             }
             setRequestedModTick((n) => n + 1);
           }}
+        />
+        <GraphicsSettingsModal
+          open={isGraphicsModalOpen}
+          lang={lang}
+          onClose={() => setIsGraphicsModalOpen(false)}
         />
       </div>
     </MotionConfig>

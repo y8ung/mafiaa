@@ -5,8 +5,10 @@ import {
   ArrowRightLeft,
   Ban,
   BookOpen,
+  Check,
   CheckSquare,
   Clock,
+  Copy,
   Download,
   HeadphoneOff,
   Headphones,
@@ -150,6 +152,8 @@ export function ModerationPanel({
   const [purgeDays, setPurgeDays] = useState<0 | 1 | 7>(1);
   const [banWithBlacklist, setBanWithBlacklist] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<'kick' | 'ban' | null>(null);
+  const [customTimeoutMins, setCustomTimeoutMins] = useState('');
+  const [copiedTargetReport, setCopiedTargetReport] = useState(false);
 
   // New Actions Desk controls: VC move, Nickname, Warnings/Strikes, Private Staff Notes, Batch mode
   const [moveChannelId, setMoveChannelId] = useState('');
@@ -640,6 +644,104 @@ export function ModerationPanel({
     URL.revokeObjectURL(url);
   };
 
+  const handleExportFullSnapshot = () => {
+    if (!overview) return;
+    soundEngine.playCopyChime();
+    triggerHaptic(8);
+    const snapshot = {
+      exportedAt: new Date().toISOString(),
+      guildId: overview.guildId,
+      memberCount: members.length,
+      members: members.map((m) => ({
+        id: m.id,
+        displayName: m.displayName,
+        username: m.username,
+        primaryRole: m.primaryRole,
+        joinedAt: m.joinedAt,
+        messagesTotal: m.messagesTotal ?? 0,
+        voiceMinutesTotal: m.voiceMinutesTotal ?? 0,
+      })),
+      announcement: overview.announcement ?? null,
+      customRules: overview.customRules ?? [],
+      bans: overview.bans,
+      blacklist: overview.blacklist,
+      warnings: overview.warnings,
+      staffNotes: overview.staffNotes ?? [],
+      auditLog: overview.auditLog,
+    };
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `mafiaregistry-snapshot-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyTargetReport = async () => {
+    if (!selectedTargetId) return;
+    const lines: string[] = [
+      `MafiaRegistry Moderation Report · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+      `Member: ${targetMember?.displayName ?? selectedTargetId}${targetMember ? ` (@${targetMember.username})` : ''}`,
+      `Discord ID: ${selectedTargetId}`,
+    ];
+    if (targetMember) {
+      lines.push(
+        `Rank: ${targetMember.primaryRole} | Messages: ${(targetMember.messagesTotal ?? 0).toLocaleString()} | Voice: ${formatVoiceDuration(targetMember.voiceMinutesTotal ?? 0, lang)}`,
+      );
+    }
+    const flags: string[] = [];
+    if (inVoice) flags.push(`In Voice (${voiceChannel || copy.inVoiceBadge})`);
+    if (isMuted) flags.push(copy.modStatusMuted);
+    if (isDeafened) flags.push(copy.modStatusDeafened);
+    if (timeoutUntil) flags.push(`Timed Out until ${timeoutUntil}`);
+    if (isBlacklisted) flags.push(copy.modStatusBlacklisted);
+    if (flags.length > 0) {
+      lines.push(`Status: ${flags.join(' | ')}`);
+    }
+    lines.push(`Active Strikes (${targetWarningCount}):`);
+    if (targetWarnings.length === 0) {
+      lines.push('  - None');
+    } else {
+      for (const w of targetWarnings) {
+        lines.push(`  - [${w.severity.toUpperCase()}] ${w.reason} (${w.issuedAt.slice(0, 10)})`);
+      }
+    }
+    if (targetNotes.length > 0) {
+      lines.push(`Staff Notes (${targetNotes.length}):`);
+      for (const n of targetNotes) {
+        lines.push(`  - ${n.note} (${n.createdAt.slice(0, 10)})`);
+      }
+    }
+    const text = lines.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = text;
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    soundEngine.playCopyChime();
+    triggerHaptic(6);
+    setCopiedTargetReport(true);
+    window.setTimeout(() => setCopiedTargetReport(false), 1800);
+  };
+
+  const handleCustomTimeoutSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const mins = Number.parseInt(customTimeoutMins.trim(), 10);
+    if (!Number.isFinite(mins) || mins < 1 || mins > 40320) return;
+    handleTimeout(mins);
+    setCustomTimeoutMins('');
+  };
+
   const handleKick = () => {
     if (!selectedTargetId) return;
     void executeModRequest(
@@ -837,6 +939,15 @@ export function ModerationPanel({
             </PhysicalButton>
 
             <PhysicalButton
+              onClick={handleExportFullSnapshot}
+              disabled={!overview}
+              className="btn-keycap min-h-[38px] shrink-0 cursor-pointer gap-1.5 px-3.5 py-1.5 font-mono text-[10.5px] tracking-wider whitespace-nowrap uppercase"
+            >
+              <Download className="relative z-10 h-3 w-3" />
+              <span className="relative z-10">{copy.modExportSnapshotBtn}</span>
+            </PhysicalButton>
+
+            <PhysicalButton
               onClick={() => {
                 soundEngine.playPageTurn();
                 void loadOverview();
@@ -850,7 +961,7 @@ export function ModerationPanel({
         </div>
 
         {overview && !overview.botConfigured && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-neutral-300 bg-neutral-100/80 px-3.5 py-2.5 text-xs text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-200">
+          <div className="mt-4 flex items-start gap-2.5 rounded-[2px] border border-neutral-300 bg-neutral-100/80 px-3.5 py-2.5 text-xs text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900/70 dark:text-neutral-200">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{copy.modBotMissingWarning}</span>
           </div>
@@ -936,7 +1047,7 @@ export function ModerationPanel({
                   }}
                   className={`dock-key min-h-[34px] shrink-0 cursor-pointer px-3 py-1.5 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap ${
                     active
-                      ? 'text-white dark:text-neutral-950'
+                      ? 'text-[#faf9f5] dark:text-neutral-950'
                       : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
                   }`}
                 >
@@ -958,7 +1069,7 @@ export function ModerationPanel({
       {feedback && (
         <div
           role="status"
-          className={`mt-4 rounded-lg border px-3.5 py-2.5 font-mono text-[11px] ${
+          className={`mt-4 rounded-[2px] border px-3.5 py-2.5 font-mono text-[11px] ${
             feedback.kind === 'ok'
               ? 'border-neutral-400 bg-neutral-100/80 text-neutral-950 dark:border-neutral-700 dark:bg-neutral-900/70 dark:text-white'
               : 'border-neutral-900 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-neutral-950'
@@ -1012,7 +1123,7 @@ export function ModerationPanel({
               </div>
             </div>
 
-            <label className="flex items-center rounded-lg border border-neutral-300 px-3 py-2 focus-within:border-neutral-950 dark:border-neutral-800 dark:focus-within:border-white">
+            <label className="flex items-center rounded-[2px] border border-neutral-300 px-3 py-2 focus-within:border-neutral-950 dark:border-neutral-800 dark:focus-within:border-white">
               <Search className="me-2 h-3.5 w-3.5 shrink-0 text-neutral-500" />
               <input
                 type="search"
@@ -1072,7 +1183,7 @@ export function ModerationPanel({
                 onChange={(e) => setDirectIdInput(e.target.value)}
                 placeholder={copy.modDirectIdPlaceholder}
                 dir="ltr"
-                className="min-w-0 flex-1 rounded-lg border border-neutral-300 bg-transparent px-3 py-2 font-mono text-[11px] text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-800 dark:text-white dark:focus:border-white"
+                className="min-w-0 flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 font-mono text-[11px] text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-800 dark:text-white dark:focus:border-white"
               />
               <button
                 type="submit"
@@ -1160,10 +1271,10 @@ export function ModerationPanel({
           </div>
 
           {/* Right column: Batch Workspace (if active) + Target Moderation Console */}
-          <div className="space-y-5 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5 lg:col-span-7">
+          <div className="space-y-5 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5 lg:col-span-7">
             {/* Batch Multi-Member Enforcement Bar */}
             {batchMode && selectedBatchIds.length > 0 && (
-              <div className="space-y-3 rounded-xl border border-neutral-900 bg-neutral-950/[0.03] p-3.5 dark:border-neutral-400 dark:bg-white/[0.03]">
+              <div className="space-y-3 rounded-[3px] border border-neutral-900 bg-neutral-950/[0.03] p-3.5 dark:border-neutral-400 dark:bg-white/[0.03]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
                     {copy.modBatchHeading} · {copy.modBatchSelectedCount(selectedBatchIds.length)}
@@ -1333,29 +1444,69 @@ export function ModerationPanel({
                       )}
                     </p>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCopyTargetReport();
+                    }}
+                    className={`min-h-[34px] shrink-0 cursor-pointer gap-1.5 px-3 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase ${
+                      copiedTargetReport ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    {copiedTargetReport ? (
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>{copiedTargetReport ? copy.modCopyReportDone : copy.modCopyReportBtn}</span>
+                  </button>
                 </div>
 
                 {targetWarningCount >= 3 && !isTargetOwner && (
-                  <div className="flex items-start gap-2 rounded-lg border border-neutral-900 bg-neutral-950/[0.04] px-3 py-2 font-mono text-[10.5px] text-neutral-950 dark:border-neutral-300 dark:bg-white/[0.04] dark:text-white">
+                  <div className="flex items-start gap-2 rounded-[2px] border border-neutral-900 bg-neutral-950/[0.04] px-3 py-2 font-mono text-[10.5px] text-neutral-950 dark:border-neutral-300 dark:bg-white/[0.04] dark:text-white">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{copy.modWarnThresholdAlert(targetWarningCount)}</span>
                   </div>
                 )}
 
                 {/* Audit Reason */}
-                <label className="block space-y-1.5">
-                  <span className="block font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
-                    {copy.modReasonLabel}
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={280}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder={copy.modReasonPlaceholder}
-                    className="w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
-                  />
-                </label>
+                <div className="space-y-2">
+                  <label className="block space-y-1.5">
+                    <span className="block font-mono text-[10px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+                      {copy.modReasonLabel}
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={280}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      placeholder={copy.modReasonPlaceholder}
+                      className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-500 uppercase dark:text-neutral-400">
+                      {copy.modReasonPresetsLabel}:
+                    </span>
+                    {copy.modReasonPresets.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playTapDetent();
+                          triggerHaptic(5);
+                          setReason(preset);
+                        }}
+                        className={`min-h-[26px] cursor-pointer px-2 py-0.5 font-mono text-[9.5px] tracking-wider uppercase ${
+                          reason.trim() === preset ? 'btn-keycap-active' : 'btn-keycap'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 {/* Voice Mute / Deafen / Disconnect / Move Controls */}
                 <div className="space-y-2.5 border-t border-neutral-200 pt-4 dark:border-neutral-800">
@@ -1435,7 +1586,7 @@ export function ModerationPanel({
                           aria-label={copy.modVcMoveLabel}
                           value={moveChannelId}
                           onChange={(e) => setMoveChannelId(e.target.value)}
-                          className="min-h-[36px] min-w-0 flex-1 rounded-lg border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-[10.5px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white dark:focus:border-white"
+                          className="min-h-[36px] min-w-0 flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-[10.5px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white dark:focus:border-white"
                         >
                           <option value="">{copy.modVcMovePlaceholder}</option>
                           {overview.voiceChannels.map((ch) => (
@@ -1500,6 +1651,35 @@ export function ModerationPanel({
                     >
                       <span>{copy.modTimeoutClear}</span>
                     </button>
+
+                    <form onSubmit={handleCustomTimeoutSubmit} className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={40320}
+                        step={1}
+                        inputMode="numeric"
+                        value={customTimeoutMins}
+                        onChange={(e) => setCustomTimeoutMins(e.target.value)}
+                        placeholder={copy.modCustomTimeoutPlaceholder}
+                        disabled={busyAction !== null || isTargetOwner}
+                        className="min-h-[36px] w-20 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 font-mono text-[10.5px] text-neutral-950 tabular-nums placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                      />
+                      <button
+                        type="submit"
+                        disabled={
+                          busyAction !== null ||
+                          isTargetOwner ||
+                          !customTimeoutMins.trim() ||
+                          Number.parseInt(customTimeoutMins.trim(), 10) < 1 ||
+                          Number.parseInt(customTimeoutMins.trim(), 10) > 40320
+                        }
+                        className="btn-keycap min-h-[36px] cursor-pointer gap-1 px-2.5 py-1.5 font-mono text-[10.5px] tracking-wider whitespace-nowrap uppercase"
+                      >
+                        <Clock className="h-3 w-3" />
+                        <span>{copy.modCustomTimeoutBtn}</span>
+                      </button>
+                    </form>
                   </div>
                 </div>
 
@@ -1517,7 +1697,7 @@ export function ModerationPanel({
                       value={nickInput}
                       onChange={(e) => setNickInput(e.target.value)}
                       placeholder={copy.modNickPlaceholder}
-                      className="min-w-[180px] flex-1 rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                      className="min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                     />
                     <button
                       type="button"
@@ -1613,7 +1793,7 @@ export function ModerationPanel({
                           value={warnReason}
                           onChange={(e) => setWarnReason(e.target.value)}
                           placeholder={copy.modWarnReasonPlaceholder}
-                          className="min-w-[200px] flex-1 rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                          className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                         />
                         <button
                           type="submit"
@@ -1627,7 +1807,7 @@ export function ModerationPanel({
                   )}
 
                   {targetWarnings.length > 0 && (
-                    <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                       {targetWarnings.map((w) => (
                         <li
                           key={w.id}
@@ -1679,7 +1859,7 @@ export function ModerationPanel({
                       value={noteInput}
                       onChange={(e) => setNoteInput(e.target.value)}
                       placeholder={copy.modNotePlaceholder}
-                      className="min-w-[200px] flex-1 rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                      className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                     />
                     <button
                       type="submit"
@@ -1691,7 +1871,7 @@ export function ModerationPanel({
                   </form>
 
                   {targetNotes.length > 0 && (
-                    <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                       {targetNotes.map((n) => (
                         <li
                           key={n.id}
@@ -1727,7 +1907,7 @@ export function ModerationPanel({
                   </span>
 
                   {isTargetOwner ? (
-                    <p className="rounded-lg border border-neutral-200 px-3 py-2 font-mono text-[10.5px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                    <p className="rounded-[2px] border border-neutral-200 px-3 py-2 font-mono text-[10.5px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                       {copy.modProtectedOwnerLabel}
                     </p>
                   ) : (
@@ -1852,7 +2032,7 @@ export function ModerationPanel({
           {/* Official Scroll Decree Editor */}
           <form
             onSubmit={(e) => void handleSaveDecree(e)}
-            className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
+            className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
@@ -1873,7 +2053,7 @@ export function ModerationPanel({
               value={decreeTitle}
               onChange={(e) => setDecreeTitle(e.target.value)}
               placeholder={copy.modDecreeTitlePlaceholder}
-              className="w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-xs font-medium text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+              className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs font-medium text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
             />
             <textarea
               rows={2}
@@ -1881,7 +2061,7 @@ export function ModerationPanel({
               value={decreeBody}
               onChange={(e) => setDecreeBody(e.target.value)}
               placeholder={copy.modDecreeBodyPlaceholder}
-              className="w-full resize-y rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+              className="w-full resize-y rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1920,7 +2100,7 @@ export function ModerationPanel({
                 {voiceRooms.map((room) => (
                   <div
                     key={room.channelId ?? room.channelName}
-                    className="rounded-xl border border-neutral-200 dark:border-neutral-800"
+                    className="rounded-[3px] border border-neutral-200 dark:border-neutral-800"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
                       <div className="flex items-center gap-2">
@@ -2033,7 +2213,7 @@ export function ModerationPanel({
                 ))}
               </div>
             ) : (
-              <p className="rounded-xl border border-neutral-200 px-4 py-8 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[3px] border border-neutral-200 px-4 py-8 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {copy.modRoomsEmpty}
               </p>
             )}
@@ -2045,14 +2225,14 @@ export function ModerationPanel({
       {subView === 'server' && (
         <div className="mt-5 space-y-6">
           {/* Discord Text Channel Slowmode Control */}
-          <section className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+          <section className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
             <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
               <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.modSlowmodeHeading}</span>
             </div>
 
             {overview && overview.textChannels.length > 0 ? (
-              <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+              <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                 {overview.textChannels.slice(0, 18).map((ch) => (
                   <li
                     key={ch.id}
@@ -2088,7 +2268,7 @@ export function ModerationPanel({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-lg border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {copy.modSlowmodeEmpty}
               </p>
             )}
@@ -2097,7 +2277,7 @@ export function ModerationPanel({
           {/* Family Code Editor (Live Public Rules) */}
           <form
             onSubmit={(e) => void handleSaveRules(e)}
-            className="space-y-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
+            className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -2131,7 +2311,7 @@ export function ModerationPanel({
               {rulesDraft.map((rule, idx) => (
                 <div
                   key={rule.id || idx}
-                  className="space-y-2 rounded-lg border border-neutral-200 p-3 dark:border-neutral-800"
+                  className="space-y-2 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[10px] font-semibold tracking-wider text-neutral-500 tabular-nums uppercase dark:text-neutral-400">
@@ -2163,7 +2343,7 @@ export function ModerationPanel({
                       );
                     }}
                     placeholder={copy.modRuleTitlePlaceholder}
-                    className="w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-xs font-medium text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                    className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs font-medium text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                   />
                   <input
                     type="text"
@@ -2177,7 +2357,7 @@ export function ModerationPanel({
                       );
                     }}
                     placeholder={copy.modRuleSummaryPlaceholder}
-                    className="w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                    className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                   />
                   <textarea
                     rows={2}
@@ -2191,7 +2371,7 @@ export function ModerationPanel({
                       );
                     }}
                     placeholder={copy.modRuleDetailPlaceholder}
-                    className="w-full resize-y rounded-lg border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                    className="w-full resize-y rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                   />
                 </div>
               ))}
@@ -2225,7 +2405,7 @@ export function ModerationPanel({
         <div className="mt-5 space-y-6">
           <form
             onSubmit={(e) => void handleAddBlacklist(e)}
-            className="space-y-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
+            className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
           >
             <h3 className="font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-900 uppercase dark:text-neutral-200">
               {copy.modBlacklistAddHeading}
@@ -2238,7 +2418,7 @@ export function ModerationPanel({
                 value={blId}
                 onChange={(e) => setBlId(e.target.value)}
                 placeholder={copy.modBlacklistIdPlaceholder}
-                className="rounded-lg border border-neutral-300 bg-transparent px-3 py-2 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
               />
               <input
                 type="text"
@@ -2246,7 +2426,7 @@ export function ModerationPanel({
                 value={blName}
                 onChange={(e) => setBlName(e.target.value)}
                 placeholder={copy.modBlacklistNamePlaceholder}
-                className="rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
               />
               <input
                 type="text"
@@ -2254,7 +2434,7 @@ export function ModerationPanel({
                 value={blReason}
                 onChange={(e) => setBlReason(e.target.value)}
                 placeholder={copy.modBlacklistReasonPlaceholder}
-                className="rounded-lg border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -2284,7 +2464,7 @@ export function ModerationPanel({
               {copy.modBlacklistListHeading}
             </h3>
             {overview && overview.blacklist.length > 0 ? (
-              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+              <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                 {overview.blacklist.map((entry) => (
                   <li
                     key={entry.userId}
@@ -2344,7 +2524,7 @@ export function ModerationPanel({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[3px] border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {copy.modBlacklistEmpty}
               </p>
             )}
@@ -2356,11 +2536,11 @@ export function ModerationPanel({
               {copy.modServerBansHeading}
             </h3>
             {overview?.bansError ? (
-              <p className="rounded-xl border border-neutral-200 px-4 py-4 font-mono text-[11px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[3px] border border-neutral-200 px-4 py-4 font-mono text-[11px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {overview.bansError}
               </p>
             ) : overview && overview.bans.length > 0 ? (
-              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+              <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                 {overview.bans.map((ban) => (
                   <li
                     key={ban.userId}
@@ -2397,7 +2577,7 @@ export function ModerationPanel({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[3px] border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {copy.modServerBansEmpty}
               </p>
             )}
@@ -2455,7 +2635,7 @@ export function ModerationPanel({
             </div>
 
             {filteredAuditEntries.length > 0 ? (
-              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+              <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                 {filteredAuditEntries.map((entry) => (
                   <li
                     key={entry.id}
@@ -2483,7 +2663,7 @@ export function ModerationPanel({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-neutral-200 px-4 py-8 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[3px] border border-neutral-200 px-4 py-8 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {copy.modAuditEmpty}
               </p>
             )}
@@ -2495,7 +2675,7 @@ export function ModerationPanel({
               {copy.modStrikesLedgerHeading}
             </h3>
             {overview && overview.warnings.length > 0 ? (
-              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+              <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
                 {overview.warnings.map((w) => (
                   <li
                     key={w.id}
@@ -2546,7 +2726,7 @@ export function ModerationPanel({
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              <p className="rounded-[3px] border border-neutral-200 px-4 py-6 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                 {copy.modStrikesLedgerEmpty}
               </p>
             )}

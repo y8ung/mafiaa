@@ -8,6 +8,7 @@ import {
   useTransform,
 } from 'motion/react';
 import { Volume2, VolumeX } from 'lucide-react';
+import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import { soundEngine } from '../utils/soundEngine';
 import { PhysicalButton, triggerHaptic } from './PhysicalControl';
@@ -68,16 +69,27 @@ function getNextAnniversary(createdMs: number, nowMs: number): ElapsedBreakdown 
 
 function RollingChar({ char }: { char: string }) {
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const simpleTransition = Boolean(prefersReducedMotion) || features.tier === 'low';
+  const useBlur = !prefersReducedMotion && features.blurAndDeepShadows;
 
   return (
     <span className="odometer-mask relative inline-flex h-[1.35em] w-[0.65em] items-center justify-center overflow-hidden">
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={char}
-          initial={prefersReducedMotion ? { opacity: 1 } : { y: '70%', opacity: 0, filter: 'blur(1.5px)' }}
-          animate={{ y: '0%', opacity: 1, filter: 'blur(0px)' }}
-          exit={prefersReducedMotion ? { opacity: 0 } : { y: '-70%', opacity: 0, filter: 'blur(1.5px)' }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          initial={
+            simpleTransition
+              ? { opacity: 1 }
+              : { y: '70%', opacity: 0, ...(useBlur ? { filter: 'blur(1.5px)' } : {}) }
+          }
+          animate={{ y: '0%', opacity: 1, ...(useBlur ? { filter: 'blur(0px)' } : {}) }}
+          exit={
+            simpleTransition
+              ? { opacity: 0 }
+              : { y: '-70%', opacity: 0, ...(useBlur ? { filter: 'blur(1.5px)' } : {}) }
+          }
+          transition={{ duration: simpleTransition ? 0.12 : 0.28, ease: [0.22, 1, 0.36, 1] }}
           className="inline-block font-mono tabular-nums"
         >
           {char}
@@ -123,6 +135,8 @@ function SwissSecondsDial({
   onWind: () => void;
 }) {
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const disable3D = Boolean(prefersReducedMotion) || !features.tiltAndSensors;
   const radius = 15.5;
   const circumference = 2 * Math.PI * radius;
   const activeSecond = seconds % 60;
@@ -137,7 +151,7 @@ function SwissSecondsDial({
   const sheenOffset = useTransform(tiltY, [-12, 12], [-25, 25]);
 
   const handleDialPointerMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (prefersReducedMotion) return;
+    if (disable3D) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const nx = (e.clientX - rect.left) / rect.width - 0.5;
@@ -159,7 +173,7 @@ function SwissSecondsDial({
       onPointerLeave={handleDialPointerLeave}
       onPointerCancel={handleDialPointerLeave}
       style={
-        prefersReducedMotion
+        disable3D
           ? undefined
           : {
               rotateX: tiltX,
@@ -167,7 +181,7 @@ function SwissSecondsDial({
               transformPerspective: 600,
             }
       }
-      whileHover={prefersReducedMotion ? undefined : { scale: 1.09 }}
+      whileHover={disable3D ? undefined : { scale: 1.09 }}
       whileTap={prefersReducedMotion ? undefined : { scale: 0.91 }}
       transition={{ type: 'spring', stiffness: 420, damping: 20 }}
       aria-label={windHint}

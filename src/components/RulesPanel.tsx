@@ -261,7 +261,7 @@ export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
                 initial={prefersReducedMotion ? { opacity: 1 } : { scale: 1.18, opacity: 0, rotate: -3 }}
                 animate={{ scale: 1, opacity: 1, rotate: -1.5 }}
                 transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-900 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-950 uppercase tabular-nums dark:border-neutral-200 dark:text-white"
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-neutral-900 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-950 uppercase tabular-nums dark:border-neutral-200 dark:text-white"
               >
                 <Check className="h-3 w-3" aria-hidden="true" />
                 <span>{copy.rulesSignedStatus(formattedSignDate)}</span>

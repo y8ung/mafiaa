@@ -244,7 +244,7 @@ export function OwnerAuthModal({
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-xl border border-neutral-300 bg-white p-5 text-neutral-950 shadow-2xl dark:border-neutral-800 dark:bg-[#0e0e10] dark:text-neutral-100 sm:p-7"
+            className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[3px] border border-neutral-300 bg-[#fbfaf6] p-5 text-neutral-950 shadow-2xl dark:border-neutral-800 dark:bg-[#0e0e10] dark:text-neutral-100 sm:p-7"
           >
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
               <div>
@@ -278,7 +278,7 @@ export function OwnerAuthModal({
             <div className="mt-5 space-y-5">
               {/* Signed-in Admin State */}
               {authStatus.connected && authStatus.isAdmin && authStatus.user && (
-                <div className="space-y-4 rounded-xl border border-neutral-300 bg-neutral-50/80 p-4 dark:border-neutral-800 dark:bg-neutral-950/70">
+                <div className="space-y-4 rounded-[2px] border border-neutral-300 bg-neutral-50/80 p-4 dark:border-neutral-800 dark:bg-neutral-950/70">
                   <div className="flex items-center gap-3">
                     {authStatus.user.avatarUrl ? (
                       <img
@@ -330,7 +330,7 @@ export function OwnerAuthModal({
 
               {/* Signed-in Non-Admin Discord User */}
               {authStatus.connected && !authStatus.isAdmin && authStatus.user && (
-                <div className="space-y-3 rounded-xl border border-neutral-300 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-950/60">
+                <div className="space-y-3 rounded-[2px] border border-neutral-300 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-950/60">
                   <div className="flex items-start gap-2.5 text-neutral-800 dark:text-neutral-200">
                     <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                     <div className="space-y-1">
@@ -371,7 +371,7 @@ export function OwnerAuthModal({
                         </span>
                       </PhysicalButton>
                     ) : (
-                      <p className="rounded-lg border border-neutral-200 px-3.5 py-2.5 font-mono text-[10.5px] leading-relaxed text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                      <p className="rounded-[2px] border border-neutral-200 px-3.5 py-2.5 font-mono text-[10.5px] leading-relaxed text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                         {copy.authDiscordUnavailable}
                       </p>
                     )}
@@ -400,7 +400,7 @@ export function OwnerAuthModal({
                         value={claimInput}
                         onChange={(e) => setClaimInput(e.target.value)}
                         placeholder={copy.authClaimPlaceholder}
-                        className="w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-2.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                        className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                       />
                       <button
                         type="submit"
@@ -437,7 +437,7 @@ export function OwnerAuthModal({
                               value={passcodeInput}
                               onChange={(e) => setPasscodeInput(e.target.value)}
                               placeholder={copy.authPasskeyPlaceholder}
-                              className="w-full rounded-lg border border-neutral-300 bg-transparent px-3 py-2.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                              className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
                             />
                           </label>
                           <button
@@ -457,7 +457,7 @@ export function OwnerAuthModal({
               {errorMsg && (
                 <p
                   role="alert"
-                  className="rounded-lg border border-neutral-900/40 bg-neutral-100 px-3 py-2 font-mono text-[11px] text-neutral-950 dark:border-white/35 dark:bg-neutral-900 dark:text-white"
+                  className="rounded-[2px] border border-neutral-900/40 bg-neutral-100 px-3 py-2 font-mono text-[11px] text-neutral-950 dark:border-white/35 dark:bg-neutral-900 dark:text-white"
                 >
                   {errorMsg}
                 </p>

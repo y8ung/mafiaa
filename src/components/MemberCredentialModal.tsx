@@ -5,6 +5,7 @@ import { Check, Copy, Download, X } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
 import { formatVoiceDuration } from '../utils/formatVoice';
+import { getMemberHonors, type HonorId } from '../utils/memberHonors';
 import { soundEngine } from '../utils/soundEngine';
 import { PhysicalButton, triggerHaptic } from './PhysicalControl';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
@@ -476,6 +477,36 @@ export function MemberCredentialModal({
                       {member.roles.join(' · ')}
                     </p>
                   )}
+                  {(() => {
+                    const honors = getMemberHonors(member);
+                    if (honors.length === 0) return null;
+                    const labelFor = (id: HonorId) => {
+                      switch (id) {
+                        case 'high_council':
+                          return copy.honorHighCouncil;
+                        case 'veteran':
+                          return copy.honorVeteran;
+                        case 'voice_sentinel':
+                          return copy.honorVoiceSentinel;
+                        case 'grand_orator':
+                          return copy.honorGrandOrator;
+                        case 'live_voice':
+                          return copy.honorLiveVoice;
+                      }
+                    };
+                    return (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {honors.map((h) => (
+                          <span
+                            key={h}
+                            className="inline-flex items-center rounded-[2px] border border-current/25 px-2 py-0.5 font-mono text-[9.5px] tracking-wider uppercase"
+                          >
+                            {labelFor(h)}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

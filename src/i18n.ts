@@ -355,6 +355,65 @@ interface CopyBundle {
   copiedLinkLabel: string;
   readingScaleLabel: string;
   rulesEditedNotice: string;
+  // Graphics settings
+  graphicsSettingsLabel: string;
+  graphicsModalTitle: string;
+  graphicsModalSubheading: string;
+  graphicsPresetAutoTitle: string;
+  graphicsPresetAutoDesc: (tierLabel: string) => string;
+  graphicsPresetLowTitle: string;
+  graphicsPresetLowDesc: string;
+  graphicsPresetMediumTitle: string;
+  graphicsPresetMediumDesc: string;
+  graphicsPresetHighTitle: string;
+  graphicsPresetHighDesc: string;
+  graphicsActiveEffectsHeading: string;
+  graphicsEffectCanvasLabel: string;
+  graphicsEffect3DLabel: string;
+  graphicsEffectPointerLabel: string;
+  graphicsEffectShadowsLabel: string;
+  graphicsValueOff: string;
+  graphicsValueOn: string;
+  graphicsValueLite: string;
+  graphicsValueFull: string;
+  graphicsValueRipplesOnly: string;
+  graphicsValueFullGlow: string;
+  graphicsValueLightweight: string;
+  graphicsValueBalanced: string;
+  graphicsValueFullShadows: string;
+  graphicsResetAutoLabel: string;
+  // Archival Honours
+  honorsLabel: string;
+  honorHighCouncil: string;
+  honorVeteran: string;
+  honorVoiceSentinel: string;
+  honorGrandOrator: string;
+  honorLiveVoice: string;
+  // Member Comparison
+  compareBtnLabel: string;
+  compareQueuedBtnLabel: string;
+  compareBarTitle: string;
+  compareBarSelectHint: string;
+  compareVsRandomLabel: string;
+  compareOpenBtnLabel: string;
+  compareModalTitle: string;
+  compareModalSubheading: string;
+  compareMetricTenure: string;
+  compareMetricMessagesTotal: string;
+  compareMetricMessagesToday: string;
+  compareMetricVoiceTotal: string;
+  compareMetricVoiceToday: string;
+  compareMetricRanks: string;
+  compareSwapLabel: string;
+  compareTieLabel: string;
+  // Admin Panel Upgrades
+  modReasonPresetsLabel: string;
+  modReasonPresets: string[];
+  modCustomTimeoutPlaceholder: string;
+  modCustomTimeoutBtn: string;
+  modCopyReportBtn: string;
+  modCopyReportDone: string;
+  modExportSnapshotBtn: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -775,6 +834,71 @@ const COPY: Record<Language, CopyBundle> = {
     copiedLinkLabel: 'Link Copied',
     readingScaleLabel: 'Text Scale',
     rulesEditedNotice: 'Live Custom Edition',
+    graphicsSettingsLabel: 'Graphics',
+    graphicsModalTitle: 'Graphics & Performance',
+    graphicsModalSubheading: 'Choose a visual preset tailored for phones, tablets, or desktop PCs.',
+    graphicsPresetAutoTitle: 'Auto-Detect',
+    graphicsPresetAutoDesc: (tierLabel) => `Adapts automatically to this device (${tierLabel})`,
+    graphicsPresetLowTitle: 'Low · Phone',
+    graphicsPresetLowDesc:
+      'Turns off dust canvas, 3D tilt, blur, and ripples for maximum smoothness on phones.',
+    graphicsPresetMediumTitle: 'Balanced',
+    graphicsPresetMediumDesc:
+      'Light ambient dust and crisp tap ripples without heavy 3D tilt or glass blur.',
+    graphicsPresetHighTitle: 'High · PC',
+    graphicsPresetHighDesc:
+      'Full 60fps volumetric light shafts, 3D scroll tilt, gyro inertia & deep shadows.',
+    graphicsActiveEffectsHeading: 'Active Effects Profile',
+    graphicsEffectCanvasLabel: 'Atmosphere Canvas',
+    graphicsEffect3DLabel: '3D Scroll Tilt & Sensors',
+    graphicsEffectPointerLabel: 'Pointer Glow & Ripples',
+    graphicsEffectShadowsLabel: 'Glass Blur & Deep Shadows',
+    graphicsValueOff: 'Off',
+    graphicsValueOn: 'On',
+    graphicsValueLite: 'Lite (30fps)',
+    graphicsValueFull: 'Full (60fps)',
+    graphicsValueRipplesOnly: 'Ripples Only',
+    graphicsValueFullGlow: 'Full Spotlights',
+    graphicsValueLightweight: 'Lightweight',
+    graphicsValueBalanced: 'Balanced',
+    graphicsValueFullShadows: 'Full Archival',
+    graphicsResetAutoLabel: 'Use Auto-Detect',
+    honorsLabel: 'Distinctions',
+    honorHighCouncil: 'High Council',
+    honorVeteran: 'Elder · 180d+',
+    honorVoiceSentinel: 'Voice Sentinel',
+    honorGrandOrator: 'Orator · 500+',
+    honorLiveVoice: 'Live in VC',
+    compareBtnLabel: 'Compare',
+    compareQueuedBtnLabel: 'Pinned · Pick 2nd',
+    compareBarTitle: 'Dossier Comparison',
+    compareBarSelectHint: 'Pick a second member to compare or duel a random member',
+    compareVsRandomLabel: 'vs Random',
+    compareOpenBtnLabel: 'Open Duel',
+    compareModalTitle: 'Head-to-Head Member Dossier',
+    compareModalSubheading:
+      'Side-by-side breakdown of tenure, Discord voice presence, and recorded activity.',
+    compareMetricTenure: 'Tenure (Days)',
+    compareMetricMessagesTotal: 'Total Messages',
+    compareMetricMessagesToday: 'Messages Today',
+    compareMetricVoiceTotal: 'Total Voice',
+    compareMetricVoiceToday: 'Voice Today',
+    compareMetricRanks: 'Ranks Held',
+    compareSwapLabel: 'Swap Sides',
+    compareTieLabel: 'Even',
+    modReasonPresetsLabel: 'Quick Reasons',
+    modReasonPresets: [
+      'Voice disruption',
+      'Spam / Flood',
+      'Family Code breach',
+      'Repeated warnings',
+      'Appeal cleared',
+    ],
+    modCustomTimeoutPlaceholder: 'Min',
+    modCustomTimeoutBtn: 'Apply',
+    modCopyReportBtn: 'Copy Report',
+    modCopyReportDone: 'Report Copied',
+    modExportSnapshotBtn: 'Export Backup Snapshot',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -1192,6 +1316,71 @@ const COPY: Record<Language, CopyBundle> = {
     copiedLinkLabel: 'تم نسخ الرابط',
     readingScaleLabel: 'حجم النص',
     rulesEditedNotice: 'نسخة السيرفر المحدّثة',
+    graphicsSettingsLabel: 'الرسومات',
+    graphicsModalTitle: 'الرسومات والأداء',
+    graphicsModalSubheading: 'اختر مستوى المؤثرات البصرية المناسب للهاتف أو التابلت أو الكمبيوتر.',
+    graphicsPresetAutoTitle: 'ضبط تلقائي',
+    graphicsPresetAutoDesc: (tierLabel) => `يتكيّف تلقائياً مع قدرات جهازك (${tierLabel})`,
+    graphicsPresetLowTitle: 'منخفضة · للهاتف',
+    graphicsPresetLowDesc:
+      'يعطّل الغبار والميلان ثلاثي الأبعاد والتمويه والتموّجات لأقصى سلاسة وتوفير البطارية.',
+    graphicsPresetMediumTitle: 'متوازنة',
+    graphicsPresetMediumDesc:
+      'غبار خفيف وتموّجات نقر واضحة بدون ميلان ثلاثي الأبعاد أو تمويه ثقيل.',
+    graphicsPresetHighTitle: 'فائقة · للكمبيوتر',
+    graphicsPresetHighDesc:
+      'كامل المؤثرات بسرعة 60 إطاراً: إضاءة، ميلان ثلاثي الأبعاد، مستشعرات وظلال عميقة.',
+    graphicsActiveEffectsHeading: 'ملف المؤثرات المفعّلة',
+    graphicsEffectCanvasLabel: 'خلفية الغبار والإضاءة',
+    graphicsEffect3DLabel: 'الميلان ثلاثي الأبعاد والمستشعرات',
+    graphicsEffectPointerLabel: 'إضاءة المؤشر وتموّجات النقر',
+    graphicsEffectShadowsLabel: 'التمويه الزجاجي والظلال',
+    graphicsValueOff: 'متوقف',
+    graphicsValueOn: 'مفعّل',
+    graphicsValueLite: 'خفيف (30 إطار)',
+    graphicsValueFull: 'كامل (60 إطار)',
+    graphicsValueRipplesOnly: 'تموّجات فقط',
+    graphicsValueFullGlow: 'كامل الإضاءة',
+    graphicsValueLightweight: 'خفيفة',
+    graphicsValueBalanced: 'متوازنة',
+    graphicsValueFullShadows: 'كاملة',
+    graphicsResetAutoLabel: 'استخدام الضبط التلقائي',
+    honorsLabel: 'الأوسمة',
+    honorHighCouncil: 'القيادة العليا',
+    honorVeteran: 'مخضرم +180 يوم',
+    honorVoiceSentinel: 'عميد الفويس',
+    honorGrandOrator: 'نشط +500 رسالة',
+    honorLiveVoice: 'في الروم الآن',
+    compareBtnLabel: 'مقارنة',
+    compareQueuedBtnLabel: 'مُثبّت · اختر الثاني',
+    compareBarTitle: 'مقارنة الأعضاء',
+    compareBarSelectHint: 'اختر عضواً ثانياً للمقارنة أو واجه عضواً عشوائياً',
+    compareVsRandomLabel: 'ضد عشوائي',
+    compareOpenBtnLabel: 'فتح المقارنة',
+    compareModalTitle: 'مقارنة ملفّي عضوين',
+    compareModalSubheading:
+      'مقارنة تفصيلية جنباً إلى جنب للأقدمية وساعات الفويس وسجل التفاعل.',
+    compareMetricTenure: 'الأقدمية (أيام)',
+    compareMetricMessagesTotal: 'إجمالي الرسائل',
+    compareMetricMessagesToday: 'رسائل اليوم',
+    compareMetricVoiceTotal: 'إجمالي الفويس',
+    compareMetricVoiceToday: 'فويس اليوم',
+    compareMetricRanks: 'عدد الرتب',
+    compareSwapLabel: 'تبديل الأطراف',
+    compareTieLabel: 'تعادل',
+    modReasonPresetsLabel: 'أسباب جاهزة',
+    modReasonPresets: [
+      'إزعاج في الروم الصوتي',
+      'إغراق أو سبام',
+      'مخالفة دستور العائلة',
+      'تكرار المخالفات',
+      'قبول الاعتراض',
+    ],
+    modCustomTimeoutPlaceholder: 'دقائق',
+    modCustomTimeoutBtn: 'تطبيق',
+    modCopyReportBtn: 'نسخ التقرير',
+    modCopyReportDone: 'تم النسخ',
+    modExportSnapshotBtn: 'تصدير نسخة احتياطية',
   },
 };
 

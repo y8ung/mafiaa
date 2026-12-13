@@ -10,6 +10,7 @@ import {
   useTransform,
   useVelocity,
 } from 'motion/react';
+import { useGraphics } from '../context/GraphicsContext';
 
 interface ArchivalLoupeProps {
   active: boolean;
@@ -29,6 +30,9 @@ const BEZEL_TICKS = Array.from({ length: 36 }, (_, i) => {
 
 export function ArchivalLoupe({ active, targetRef }: ArchivalLoupeProps) {
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const skip3D = Boolean(prefersReducedMotion) || !features.tiltAndSensors;
+  const skipGlareTemplate = Boolean(prefersReducedMotion) || features.pointerEffects !== 'full';
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
 
@@ -349,10 +353,10 @@ export function ArchivalLoupe({ active, targetRef }: ArchivalLoupeProps) {
           style={{
             x: smoothX,
             y: smoothY,
-            rotateX: prefersReducedMotion ? 0 : smoothTiltX,
-            rotateY: prefersReducedMotion ? 0 : smoothTiltY,
-            rotateZ: prefersReducedMotion ? 0 : smoothTiltZ,
-            transformPerspective: 900,
+            rotateX: skip3D ? 0 : smoothTiltX,
+            rotateY: skip3D ? 0 : smoothTiltY,
+            rotateZ: skip3D ? 0 : smoothTiltZ,
+            transformPerspective: skip3D ? undefined : 900,
           }}
           className="pointer-events-none fixed top-0 left-0 z-[90] h-[180px] w-[180px] overflow-hidden rounded-full border-2 border-neutral-800/95 bg-[#f0efe9]/85 shadow-[0_24px_56px_rgba(10,10,12,0.34),0_4px_14px_rgba(10,10,12,0.18)] ring-1 ring-neutral-950/30 will-change-transform dark:border-neutral-200/85 dark:bg-[#0b0b0e]/90 dark:shadow-[0_26px_62px_rgba(0,0,0,0.85),0_4px_14px_rgba(0,0,0,0.6)] dark:ring-white/30"
         >
@@ -373,7 +377,7 @@ export function ArchivalLoupe({ active, targetRef }: ArchivalLoupeProps) {
           {/* Dynamic velocity-linked sapphire caustic reflection */}
           <motion.span
             style={{
-              backgroundImage: prefersReducedMotion
+              backgroundImage: skipGlareTemplate
                 ? 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.32) 0%, transparent 58%)'
                 : glareBackground,
             }}

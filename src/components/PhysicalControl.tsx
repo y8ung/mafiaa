@@ -14,7 +14,8 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
-import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
+import { useGraphics } from '../context/GraphicsContext';
+import { getLocalPointerCoords, getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
 
 export function triggerHaptic(ms = 8) {
@@ -68,6 +69,10 @@ function playSoundForMode(mode: PhysicalSoundMode) {
 
 function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enable3D = !prefersReducedMotion && features.tiltAndSensors;
+  const enableSheen = !prefersReducedMotion && features.pointerEffects === 'full';
+  const enableRipples = !prefersReducedMotion && features.pointerEffects !== 'off';
   const [ripple, setRipple] = useState<LocalRipplePoint | null>(null);
 
   const rawX = useMotionValue(0);
@@ -79,20 +84,24 @@ function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
   const smoothX = useSpring(rawX, spring);
   const smoothY = useSpring(rawY, spring);
 
-  const tx = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : v * magneticStrength));
-  const ty = useTransform(smoothY, (v) => (prefersReducedMotion ? 0 : v * magneticStrength));
-  const rotateY = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : v * tiltStrength));
-  const rotateX = useTransform(smoothY, (v) => (prefersReducedMotion ? 0 : -v * tiltStrength));
+  const tx = useTransform(smoothX, (v) => (enable3D ? v * magneticStrength : 0));
+  const ty = useTransform(smoothY, (v) => (enable3D ? v * magneticStrength : 0));
+  const rotateY = useTransform(smoothX, (v) => (enable3D ? v * tiltStrength : 0));
+  const rotateX = useTransform(smoothY, (v) => (enable3D ? -v * tiltStrength : 0));
 
   const onMove = <T extends HTMLElement>(e: ReactPointerEvent<T>, el: T | null) => {
-    if (prefersReducedMotion || !el) return;
+    if ((!enable3D && !enableSheen) || !el) return;
     const { xPct, yPct } = getLocalPointerPercent(e, el);
     const px = xPct / 100;
     const py = yPct / 100;
-    rawX.set(px * 2 - 1);
-    rawY.set(py * 2 - 1);
-    sheenX.set(xPct);
-    sheenY.set(yPct);
+    if (enable3D) {
+      rawX.set(px * 2 - 1);
+      rawY.set(py * 2 - 1);
+    }
+    if (enableSheen) {
+      sheenX.set(xPct);
+      sheenY.set(yPct);
+    }
   };
 
   const onDown = <T extends HTMLElement>(
@@ -103,14 +112,25 @@ function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
   ) => {
     triggerHaptic(hapticMs);
     playSoundForMode(soundMode);
-    onMove(e, el);
-    if (!prefersReducedMotion && el) {
-      const { xPct, yPct } = getLocalPointerPercent(e, el);
-      setRipple({
-        id: Date.now() + Math.random(),
-        xPct,
-        yPct,
-      });
+    if (!el || e.isPrimary === false) return;
+    if (enableRipples || enable3D || enableSheen) {
+      const coords = getLocalPointerCoords(e, el);
+      if (enable3D) {
+        const px = coords.xPct / 100;
+        const py = coords.yPct / 100;
+        rawX.set(px * 2 - 1);
+        rawY.set(py * 2 - 1);
+      }
+      if (enableSheen) {
+        sheenX.set(coords.xPct);
+        sheenY.set(coords.yPct);
+      }
+      if (enableRipples) {
+        setRipple({
+          id: Date.now() + Math.random(),
+          ...coords,
+        });
+      }
     }
   };
 
@@ -121,6 +141,8 @@ function usePhysicalPointer(magneticStrength: number, tiltStrength: number) {
 
   return {
     prefersReducedMotion,
+    enable3D,
+    enableSheen,
     ripple,
     setRipple,
     tx,
@@ -158,6 +180,8 @@ export function PhysicalButton({
 }: PhysicalButtonProps) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const {
+    enable3D,
+    enableSheen,
     ripple,
     setRipple,
     tx,
@@ -177,16 +201,20 @@ export function PhysicalButton({
     <motion.button
       ref={ref}
       type={type}
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.94 }}
-      transition={{ type: 'spring', stiffness: 460, damping: 24 }}
-      style={{
-        x: tx,
-        y: ty,
-        rotateX,
-        rotateY,
-        transformPerspective: 600,
-      }}
+      whileHover={enable3D ? { scale: 1.015 } : undefined}
+      whileTap={{ scale: 0.975 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+      style={
+        enable3D
+          ? {
+              x: tx,
+              y: ty,
+              rotateX,
+              rotateY,
+              transformPerspective: 600,
+            }
+          : undefined
+      }
       onPointerEnter={(e) => {
         if (hoverSound && e.pointerType === 'mouse') {
           soundEngine.playHoverTick();
@@ -224,24 +252,26 @@ export function PhysicalButton({
       className={`group relative overflow-hidden ${className}`}
       {...rest}
     >
-      <motion.span
-        aria-hidden="true"
-        style={{ backgroundImage: sheenBg }}
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-active:opacity-100"
-      />
+      {enableSheen && (
+        <motion.span
+          aria-hidden="true"
+          style={{ backgroundImage: sheenBg }}
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-active:opacity-100"
+        />
+      )}
       {ripple && (
         <span
           key={ripple.id}
           aria-hidden="true"
-          style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
-          className="pointer-events-none absolute h-0 w-0"
+          style={{ left: `${ripple.xPx}px`, top: `${ripple.yPx}px` }}
+          className="pointer-events-none absolute h-16 w-16 -translate-x-1/2 -translate-y-1/2"
         >
           <motion.span
             initial={{ scale: 0, opacity: 0.35 }}
             animate={{ scale: 2.8, opacity: 0 }}
             transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
             onAnimationComplete={() => setRipple(null)}
-            className={`-mt-8 -ml-8 block h-16 w-16 rounded-full ${rippleClassName}`}
+            className={`block h-full w-full rounded-full ${rippleClassName}`}
           />
         </span>
       )}
@@ -271,6 +301,8 @@ export function PhysicalLink({
 }: PhysicalLinkProps) {
   const ref = useRef<HTMLAnchorElement | null>(null);
   const {
+    enable3D,
+    enableSheen,
     ripple,
     setRipple,
     tx,
@@ -289,16 +321,20 @@ export function PhysicalLink({
   return (
     <motion.a
       ref={ref}
-      whileHover={{ scale: 1.025 }}
-      whileTap={{ scale: 0.95 }}
-      transition={{ type: 'spring', stiffness: 440, damping: 24 }}
-      style={{
-        x: tx,
-        y: ty,
-        rotateX,
-        rotateY,
-        transformPerspective: 700,
-      }}
+      whileHover={enable3D ? { scale: 1.015 } : undefined}
+      whileTap={{ scale: 0.975 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+      style={
+        enable3D
+          ? {
+              x: tx,
+              y: ty,
+              rotateX,
+              rotateY,
+              transformPerspective: 700,
+            }
+          : undefined
+      }
       onPointerEnter={(e) => {
         if (hoverSound && e.pointerType === 'mouse') {
           soundEngine.playHoverTick();
@@ -329,24 +365,26 @@ export function PhysicalLink({
       className={`group relative overflow-hidden ${className}`}
       {...rest}
     >
-      <motion.span
-        aria-hidden="true"
-        style={{ backgroundImage: sheenBg }}
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-active:opacity-100"
-      />
+      {enableSheen && (
+        <motion.span
+          aria-hidden="true"
+          style={{ backgroundImage: sheenBg }}
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-active:opacity-100"
+        />
+      )}
       {ripple && (
         <span
           key={ripple.id}
           aria-hidden="true"
-          style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
-          className="pointer-events-none absolute h-0 w-0"
+          style={{ left: `${ripple.xPx}px`, top: `${ripple.yPx}px` }}
+          className="pointer-events-none absolute h-20 w-20 -translate-x-1/2 -translate-y-1/2"
         >
           <motion.span
             initial={{ scale: 0, opacity: 0.35 }}
             animate={{ scale: 3, opacity: 0 }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
             onAnimationComplete={() => setRipple(null)}
-            className={`-mt-10 -ml-10 block h-20 w-20 rounded-full ${rippleClassName}`}
+            className={`block h-full w-full rounded-full ${rippleClassName}`}
           />
         </span>
       )}

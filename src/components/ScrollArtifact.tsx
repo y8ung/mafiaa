@@ -25,13 +25,16 @@ import {
   Mic,
   RefreshCw,
   RotateCcw,
+  Scale,
   Search,
   Share2,
   Shield,
   Shuffle,
+  SlidersHorizontal,
   X,
   ZoomIn,
 } from 'lucide-react';
+import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type {
   ActivityStats,
@@ -40,11 +43,13 @@ import type {
   SyndicateMember,
 } from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
-import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
+import { getMemberHonors, type HonorId } from '../utils/memberHonors';
+import { getLocalPointerCoords, getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
 import { ArchivalLoupe } from './ArchivalLoupe';
 import { ChroniclePanel } from './ChroniclePanel';
 import { DeskGuideModal } from './DeskGuideModal';
+import { MemberCompareModal } from './MemberCompareModal';
 import { MemberCredentialModal } from './MemberCredentialModal';
 import { ModerationPanel } from './ModerationPanel';
 import { PhysicalButton, PhysicalLink, triggerHaptic } from './PhysicalControl';
@@ -81,6 +86,7 @@ interface ScrollArtifactProps {
   onClose: () => void;
   onRefresh?: () => void;
   onOpenOwnerAuth?: () => void;
+  onOpenGraphics?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -292,9 +298,14 @@ interface RosterMemberRowProps {
   copiedLinkLabel: string;
   isAdmin?: boolean;
   moderateMemberLabel?: string;
+  honorsLabel: string;
+  resolveHonorLabel: (id: HonorId) => string;
+  compareLabel: string;
+  isComparePinned?: boolean;
   onCopy: (member: SyndicateMember) => void;
   onToggleExpand: (memberId: string) => void;
   onInspectCredential: (member: SyndicateMember) => void;
+  onCompare: (member: SyndicateMember) => void;
   onModerate?: (member: SyndicateMember) => void;
 }
 
@@ -327,14 +338,24 @@ function RosterMemberRow({
   copiedLinkLabel,
   isAdmin = false,
   moderateMemberLabel,
+  honorsLabel,
+  resolveHonorLabel,
+  compareLabel,
+  isComparePinned = false,
   onCopy,
   onToggleExpand,
   onInspectCredential,
+  onCompare,
   onModerate,
 }: RosterMemberRowProps) {
   const rowRef = useRef<HTMLButtonElement | null>(null);
   const didSwipeRef = useRef(false);
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enable3D = !prefersReducedMotion && features.tiltAndSensors;
+  const enableSpotlight = !prefersReducedMotion && features.pointerEffects === 'full';
+  const enableRipple = !prefersReducedMotion && features.pointerEffects !== 'off';
+  const enableLoops = !prefersReducedMotion && features.ambientLoops;
   const [copiedUserId, setCopiedUserId] = useState(false);
   const [copiedProfileLink, setCopiedProfileLink] = useState(false);
   const pointerX = useMotionValue(50);
@@ -349,22 +370,26 @@ function RosterMemberRow({
   const todayVoiceMins = member.voiceMinutesToday ?? 0;
   const totalMsgs = member.messagesTotal ?? member.messagesMonth ?? member.messagesWeek ?? member.messagesToday ?? 0;
   const todayMsgs = member.messagesToday ?? 0;
+  const honors = useMemo(() => getMemberHonors(member), [member]);
   const hasDossierDetails =
     member.roles.length > 1 ||
     Boolean(member.bio) ||
     Boolean(fullJoinedDate) ||
     totalVoiceMins > 0 ||
     totalMsgs > 0 ||
+    honors.length > 0 ||
     Boolean(member.inVoice);
 
   const spotlight = useMotionTemplate`radial-gradient(280px circle at ${pointerX}% ${pointerY}%, rgba(128,128,128,0.12), transparent 72%)`;
 
   const updatePointer = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!rowRef.current) return;
+    if (!rowRef.current || (!enable3D && !enableSpotlight)) return;
     const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
-    pointerX.set(xPct);
-    pointerY.set(yPct);
-    if (!prefersReducedMotion) {
+    if (enableSpotlight) {
+      pointerX.set(xPct);
+      pointerY.set(yPct);
+    }
+    if (enable3D) {
       const nx = xPct / 100;
       const ny = yPct / 100;
       rawCardTiltY.set((nx - 0.5) * 3.2);
@@ -379,15 +404,18 @@ function RosterMemberRow({
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     soundEngine.playTapDetent();
-    if (!rowRef.current) return;
-    const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
-    pointerX.set(xPct);
-    pointerY.set(yPct);
-    setRipple({
-      id: Date.now() + Math.random(),
-      xPct,
-      yPct,
-    });
+    if (!rowRef.current || e.isPrimary === false || (!enableRipple && !enableSpotlight)) return;
+    const coords = getLocalPointerCoords(e, rowRef.current);
+    if (enableSpotlight) {
+      pointerX.set(coords.xPct);
+      pointerY.set(coords.yPct);
+    }
+    if (enableRipple) {
+      setRipple({
+        id: Date.now() + Math.random(),
+        ...coords,
+      });
+    }
   };
 
   const handleCopyUserId = async () => {
@@ -539,37 +567,43 @@ function RosterMemberRow({
           onPointerLeave={resetCardTilt}
           onPointerCancel={resetCardTilt}
           onPointerDown={handlePointerDown}
-          style={{
-            rotateX: prefersReducedMotion ? 0 : cardTiltX,
-            rotateY: prefersReducedMotion ? 0 : cardTiltY,
-            transformPerspective: 900,
-          }}
-          whileHover={{ x: isRtl ? -4 : 4 }}
+          style={
+            enable3D
+              ? {
+                  rotateX: cardTiltX,
+                  rotateY: cardTiltY,
+                  transformPerspective: 900,
+                }
+              : undefined
+          }
+          whileHover={enable3D ? { x: isRtl ? -4 : 4 } : undefined}
           whileTap={{ scale: 0.985 }}
           transition={{ type: 'spring', stiffness: 420, damping: 30 }}
           title={copyUsernameHint}
           aria-label={`${member.displayName} (@${member.username}) — ${copyUsernameHint}`}
           className="group relative -ms-1.5 flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2.5 overflow-hidden rounded-sm px-1.5 py-3.5 text-start transition-colors duration-150 hover:bg-neutral-950/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white sm:-ms-3 sm:gap-4 sm:px-3 sm:py-5"
         >
-          <motion.span
-            aria-hidden="true"
-            style={{ backgroundImage: spotlight }}
-            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
-          />
+          {enableSpotlight && (
+            <motion.span
+              aria-hidden="true"
+              style={{ backgroundImage: spotlight }}
+              className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
+            />
+          )}
 
-          {ripple && (
+          {enableRipple && ripple && (
             <span
               key={ripple.id}
               aria-hidden="true"
-              style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
-              className="pointer-events-none absolute h-0 w-0"
+              style={{ left: `${ripple.xPx}px`, top: `${ripple.yPx}px` }}
+              className="pointer-events-none absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2"
             >
               <motion.span
                 initial={{ scale: 0, opacity: 0.25 }}
                 animate={{ scale: 3.2, opacity: 0 }}
                 transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
                 onAnimationComplete={() => setRipple(null)}
-                className="-mt-12 -ml-12 block h-24 w-24 rounded-full bg-neutral-950/15 dark:bg-white/20"
+                className="block h-full w-full rounded-full bg-neutral-950/15 dark:bg-white/20"
               />
             </span>
           )}
@@ -579,7 +613,7 @@ function RosterMemberRow({
               {String(rankNumber).padStart(2, '0')}
             </span>
             <div className="relative shrink-0">
-              {member.inVoice && !prefersReducedMotion && (
+              {member.inVoice && enableLoops && (
                 <motion.span
                   aria-hidden="true"
                   animate={{ scale: [1, 1.32, 1], opacity: [0.45, 0, 0.45] }}
@@ -806,6 +840,21 @@ function RosterMemberRow({
                     </button>
                   </dd>
                 </div>
+                {honors.length > 0 && (
+                  <div className="flex basis-full flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="me-1 font-mono text-[10px] tracking-wider text-neutral-500 uppercase dark:text-neutral-500">
+                      {honorsLabel}
+                    </span>
+                    {honors.map((h) => (
+                      <span
+                        key={h}
+                        className="inline-flex items-center rounded-[2px] border border-neutral-300/90 px-2 py-0.5 font-mono text-[9.5px] tracking-wider text-neutral-800 uppercase dark:border-neutral-700 dark:text-neutral-200"
+                      >
+                        {resolveHonorLabel(h)}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-baseline gap-2">
                   <button
                     type="button"
@@ -818,6 +867,20 @@ function RosterMemberRow({
                   >
                     <Award className="h-3 w-3" aria-hidden="true" />
                     <span>{issueCredentialLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic(7);
+                      soundEngine.playTapDetent();
+                      onCompare(member);
+                    }}
+                    className={`cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+                      isComparePinned ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Scale className="h-3 w-3" aria-hidden="true" />
+                    <span>{compareLabel}</span>
                   </button>
                   <button
                     type="button"
@@ -883,17 +946,54 @@ export function ScrollArtifact({
   onClose,
   onRefresh,
   onOpenOwnerAuth,
+  onOpenGraphics,
 }: ScrollArtifactProps) {
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const disable3D = Boolean(prefersReducedMotion) || !features.tiltAndSensors;
+  const enableSpotlights = !prefersReducedMotion && features.pointerEffects === 'full';
+  const enableRipples = !prefersReducedMotion && features.pointerEffects !== 'off';
+  const enableLoops = !prefersReducedMotion && features.ambientLoops;
   const [activeTab, setActiveTab] = useState<ScrollSectionTab>('roster');
   const [modTargetId, setModTargetId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
   const [credentialMember, setCredentialMember] = useState<SyndicateMember | null>(null);
+  const [compareLeft, setCompareLeft] = useState<SyndicateMember | null>(null);
+  const [compareRight, setCompareRight] = useState<SyndicateMember | null>(null);
   const [isDeskGuideOpen, setIsDeskGuideOpen] = useState(false);
+
+  const resolveHonorLabel = (id: HonorId): string => {
+    switch (id) {
+      case 'high_council':
+        return copy.honorHighCouncil;
+      case 'veteran':
+        return copy.honorVeteran;
+      case 'voice_sentinel':
+        return copy.honorVoiceSentinel;
+      case 'grand_orator':
+        return copy.honorGrandOrator;
+      case 'live_voice':
+        return copy.honorLiveVoice;
+    }
+  };
+
+  const handleTriggerCompare = (member: SyndicateMember) => {
+    if (!compareLeft) {
+      setCompareLeft(member);
+      setCompareRight(null);
+      return;
+    }
+    if (compareLeft.id === member.id) {
+      setCompareLeft(null);
+      setCompareRight(null);
+      return;
+    }
+    setCompareRight(member);
+  };
   const [isLoupeActive, setIsLoupeActive] = useState(false);
   const [readingScale, setReadingScale] = useState<ReadingScale>(() => {
     if (typeof window === 'undefined') return 'md';
@@ -1162,37 +1262,37 @@ export function ScrollArtifact({
   const smoothBookmarkPull = useSpring(rawBookmarkPull, { stiffness: 320, damping: 20, mass: 0.6 });
   const bookmarkHeightPx = useTransform(smoothBookmarkPull, [0, 36], [savedBookmark ? 66 : 48, 92]);
   const bookmarkSwayDeg = useTransform([smoothVelocityTilt, smoothX], ([vt, sx]) =>
-    prefersReducedMotion ? 0 : (vt as number) * 2.1 - (sx as number) * 2.3,
+    disable3D ? 0 : (vt as number) * 2.1 - (sx as number) * 2.3,
   );
   const smoothPlumbPullY = useSpring(rawPlumbPullY, { stiffness: 260, damping: 14, mass: 0.72 });
   const smoothPlumbPullX = useSpring(rawPlumbPullX, { stiffness: 210, damping: 12, mass: 0.78 });
   const plumbLineHeightPx = useTransform(smoothPlumbPullY, [0, 46], [28, 68]);
   const plumbAngleDeg = useTransform([smoothVelocityTilt, smoothX, smoothPlumbPullX], ([vt, sx, px]) =>
-    prefersReducedMotion ? 0 : (vt as number) * 3.4 - (sx as number) * 4.5 - (px as number) * 0.45,
+    disable3D ? -(px as number) * 0.45 : (vt as number) * 3.4 - (sx as number) * 4.5 - (px as number) * 0.45,
   );
   const closedFactor = useSpring(closedFactorTarget, { stiffness: 110, damping: 22 });
 
   const rotateY = useTransform([smoothX, closedFactor, smoothResizeTiltY], ([v, c, rt]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (4.4 + (c as number) * 8.6)) + (rt as number),
+    disable3D ? 0 : (isResizing ? 0 : (v as number) * (4.4 + (c as number) * 8.6)) + (rt as number),
   );
   const rotateX = useTransform(
     [smoothY, closedFactor, smoothResizeTiltX, smoothVelocityTilt],
     ([v, c, rt, vt]) =>
-      prefersReducedMotion
+      disable3D
         ? 0
         : (isResizing ? 0 : -(v as number) * (3.2 + (c as number) * 6.8) + (1 - (c as number)) * (vt as number)) +
           (rt as number),
   );
   const rollZ = useTransform([smoothGyroRoll, closedFactor], ([r, c]) =>
-    prefersReducedMotion || isResizing ? 0 : (r as number) * (0.9 + (c as number) * 2.0),
+    disable3D || isResizing ? 0 : (r as number) * (0.9 + (c as number) * 2.0),
   );
   const floatX = useTransform([smoothX, closedFactor, smoothResizePullX], ([v, c, rx]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (9 + (c as number) * 13)) + (rx as number),
+    disable3D ? 0 : (isResizing ? 0 : (v as number) * (9 + (c as number) * 13)) + (rx as number),
   );
   const floatY = useTransform([smoothY, closedFactor, smoothResizePullY], ([v, c, ry]) =>
-    prefersReducedMotion ? 0 : (isResizing ? 0 : (v as number) * (7 + (c as number) * 11)) + (ry as number),
+    disable3D ? 0 : (isResizing ? 0 : (v as number) * (7 + (c as number) * 11)) + (ry as number),
   );
-  const captionX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : v * 8));
+  const captionX = useTransform(smoothX, (v) => (disable3D ? 0 : v * 8));
   const sealPullY = useTransform([smoothPullY, smoothWheelUnfurl, smoothRibbonDragY], ([p, w, r]) =>
     Math.max(-6, (p as number) * 0.35 + (w as number) * 32 + (r as number) * 0.28),
   );
@@ -1208,12 +1308,12 @@ export function ScrollArtifact({
     (p as number) + (w as number) * 14 + (r as number) * 0.4,
   );
 
-  const outerFrameX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 7));
-  const outerFrameY = useTransform(smoothY, (v) => (prefersReducedMotion ? 0 : -v * 7));
-  const innerFrameX = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 14));
-  const innerFrameY = useTransform(smoothY, (v) => (prefersReducedMotion ? 0 : -v * 14));
+  const outerFrameX = useTransform(smoothX, (v) => (disable3D ? 0 : -v * 7));
+  const outerFrameY = useTransform(smoothY, (v) => (disable3D ? 0 : -v * 7));
+  const innerFrameX = useTransform(smoothX, (v) => (disable3D ? 0 : -v * 14));
+  const innerFrameY = useTransform(smoothY, (v) => (disable3D ? 0 : -v * 14));
 
-  const ribbonTilt = useTransform(smoothX, (v) => (prefersReducedMotion ? 0 : -v * 6));
+  const ribbonTilt = useTransform(smoothX, (v) => (disable3D ? 0 : -v * 6));
   const ribbonScaleY = useTransform(smoothRibbonDragY, [0, 56], [1, 1.46]);
   const ribbonPartScaleX = useTransform(smoothWheelUnfurl, [0, 0.45, 0.78], [1, 1.12, 0.65]);
   const sheenPercent = useTransform(smoothX, [-1.4, 1.4], [12, 88]);
@@ -1236,15 +1336,15 @@ export function ScrollArtifact({
   );
 
   const shadowOffsetX = useTransform([smoothX, closedFactor], ([v, c]) =>
-    prefersReducedMotion ? 0 : -(v as number) * (11 + (c as number) * 9),
+    disable3D ? 0 : -(v as number) * (11 + (c as number) * 9),
   );
   const shadowOffsetY = useTransform([smoothY, closedFactor], ([v, c]) =>
-    prefersReducedMotion ? 18 : 20 - (v as number) * (8 + (c as number) * 6),
+    disable3D ? 18 : 20 - (v as number) * (8 + (c as number) * 6),
   );
   const dynamicShadow = useMotionTemplate`${shadowOffsetX}px ${shadowOffsetY}px 48px rgba(0,0,0,0.24)`;
 
   useEffect(() => {
-    if (prefersReducedMotion || typeof window === 'undefined') return;
+    if (disable3D || typeof window === 'undefined') return;
 
     interface DeviceEventPermissionApi {
       requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -1361,11 +1461,11 @@ export function ScrollArtifact({
       window.removeEventListener('deviceorientation', handleOrientation);
       window.removeEventListener('devicemotion', handleMotion);
     };
-  }, [prefersReducedMotion, rawGyroX, rawGyroY, rawGyroRoll, rawInertiaX, rawInertiaY]);
+  }, [disable3D, rawGyroX, rawGyroY, rawGyroRoll, rawInertiaX, rawInertiaY]);
 
   // Continuous physical motion sound synced to pointer, gyroscope, and phone inertia velocity
   useEffect(() => {
-    if (prefersReducedMotion || typeof window === 'undefined') return;
+    if (disable3D || typeof window === 'undefined') return;
 
     const unlockAudio = () => {
       soundEngine.unlock();
@@ -1410,7 +1510,7 @@ export function ScrollArtifact({
       unsubX();
       unsubY();
     };
-  }, [prefersReducedMotion, smoothX, smoothY]);
+  }, [disable3D, smoothX, smoothY]);
 
   useEffect(() => {
     return () => {
@@ -1758,7 +1858,7 @@ export function ScrollArtifact({
   };
 
   const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion) return;
+    if (disable3D && !enableSpotlights) return;
     const rect = stageRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
 
@@ -2589,7 +2689,7 @@ export function ScrollArtifact({
       }`}
     >
       <ArchivalLoupe active={isLoupeActive && isOpen} targetRef={sheetRef} />
-      {!prefersReducedMotion && (
+      {enableSpotlights && (
         <>
           <motion.div
             aria-hidden="true"
@@ -2615,7 +2715,7 @@ export function ScrollArtifact({
         initial={{ opacity: 0, scale: 0.985 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-        style={{ x: outerFrameX, y: outerFrameY }}
+        style={disable3D ? undefined : { x: outerFrameX, y: outerFrameY }}
         className="pointer-events-none fixed inset-2.5 border border-neutral-900/[0.11] dark:border-white/[0.065] sm:inset-10"
       >
         <span className="absolute -top-px -left-px h-3 w-3 border-t border-l border-neutral-900/40 dark:border-white/25" />
@@ -2628,7 +2728,7 @@ export function ScrollArtifact({
         initial={{ opacity: 0, scale: 0.99 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.85, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-        style={{ x: innerFrameX, y: innerFrameY }}
+        style={disable3D ? undefined : { x: innerFrameX, y: innerFrameY }}
         className="pointer-events-none fixed hidden border border-neutral-900/[0.055] dark:border-white/[0.032] sm:inset-12 sm:block"
       />
 
@@ -2668,16 +2768,20 @@ export function ScrollArtifact({
               ? { type: 'spring', stiffness: 250, damping: 21, mass: 0.82 }
               : { duration: 0.82, ease: [0.16, 1, 0.3, 1] },
         }}
-        style={{
-          transformPerspective: 1400,
-          rotateX,
-          rotateY,
-          rotateZ: rollZ,
-          x: floatX,
-          y: floatY,
-          transformOrigin: 'top center',
-          boxShadow: dynamicShadow,
-        }}
+        style={
+          disable3D
+            ? { transformOrigin: 'top center' }
+            : {
+                transformPerspective: 1400,
+                rotateX,
+                rotateY,
+                rotateZ: rollZ,
+                x: floatX,
+                y: floatY,
+                transformOrigin: 'top center',
+                boxShadow: dynamicShadow,
+              }
+        }
         className="relative w-full"
       >
         <motion.button
@@ -2729,11 +2833,13 @@ export function ScrollArtifact({
               transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
               className="pointer-events-none absolute inset-x-0 h-3 bg-gradient-to-b from-transparent via-white/60 to-transparent dark:via-white/35"
             />
-            <motion.span
-              aria-hidden="true"
-              style={{ backgroundImage: rodSheenBg }}
-              className="pointer-events-none absolute inset-0 opacity-75"
-            />
+            {enableSpotlights && (
+              <motion.span
+                aria-hidden="true"
+                style={{ backgroundImage: rodSheenBg }}
+                className="pointer-events-none absolute inset-0 opacity-75"
+              />
+            )}
           </div>
           <ScrollFinial
             side="right"
@@ -2783,7 +2889,7 @@ export function ScrollArtifact({
                     onPointerMove={handlePullPointerMove}
                     onPointerUp={handlePullPointerUp}
                     onPointerCancel={handlePullPointerCancel}
-                    whileHover={{ scale: 1.07 }}
+                    whileHover={disable3D ? undefined : { scale: 1.07 }}
                     whileTap={{ scale: 0.92 }}
                     transition={{ type: 'spring', stiffness: 380, damping: 22 }}
                     aria-label={copy.clickToOpen}
@@ -2794,7 +2900,7 @@ export function ScrollArtifact({
                     <motion.div
                       aria-hidden="false"
                       animate={
-                        prefersReducedMotion || isOpen
+                        !enableLoops || isOpen
                           ? { rotateZ: 0 }
                           : { rotateZ: [-0.95, 0.95, -0.95] }
                       }
@@ -2835,11 +2941,13 @@ export function ScrollArtifact({
                         referrerPolicy="no-referrer"
                         className="h-20 w-20 rounded-full object-cover grayscale contrast-125 transition-transform duration-200 group-hover:scale-105 sm:h-24 sm:w-24"
                       />
-                      <motion.span
-                        aria-hidden="true"
-                        style={{ backgroundImage: sealSheenBg }}
-                        className="pointer-events-none absolute inset-0 rounded-full"
-                      />
+                      {enableSpotlights && (
+                        <motion.span
+                          aria-hidden="true"
+                          style={{ backgroundImage: sealSheenBg }}
+                          className="pointer-events-none absolute inset-0 rounded-full"
+                        />
+                      )}
                     </div>
                   </motion.button>
                 </motion.div>
@@ -2848,7 +2956,7 @@ export function ScrollArtifact({
           </AnimatePresence>
         </div>
 
-        {isOpen && !prefersReducedMotion && (
+        {isOpen && !prefersReducedMotion && features.tier !== 'low' && (
           <>
             <motion.span
               key={`wax-seal-release-ring-${openCycle}`}
@@ -2974,7 +3082,7 @@ export function ScrollArtifact({
                 : { type: 'spring', stiffness: 250, damping: 20, mass: 0.8 },
             }}
             onPointerDown={(e) => {
-              if (!isOpen || !sheetRef.current) return;
+              if (!isOpen || !sheetRef.current || e.isPrimary === false) return;
               const target = e.target as HTMLElement | null;
               if (target?.closest('[data-scroll-pull-handle], [role="separator"]')) return;
               if (
@@ -2984,11 +3092,13 @@ export function ScrollArtifact({
               ) {
                 return;
               }
-              const { xPct, yPct } = getLocalPointerPercent(e, sheetRef.current);
-              const id = Date.now() + Math.random();
-              setSheetRipples((prev) => [...prev.slice(-2), { id, xPct, yPct }]);
+              const coords = getLocalPointerCoords(e, sheetRef.current);
+              if (enableRipples) {
+                const id = Date.now() + Math.random();
+                setSheetRipples((prev) => [...prev.slice(-2), { id, ...coords }]);
+              }
               soundEngine.unlock();
-              const normX = (xPct / 100) * 2 - 1;
+              const normX = (coords.xPct / 100) * 2 - 1;
               soundEngine.playPaperTap(normX);
               triggerHaptic(4);
             }}
@@ -2996,13 +3106,13 @@ export function ScrollArtifact({
               isResizing ? 'ring-1 ring-neutral-950/30 dark:ring-white/30' : ''
             }`}
           >
-            {!prefersReducedMotion &&
+            {enableRipples &&
               sheetRipples.map((r) => (
                 <span
                   key={r.id}
                   aria-hidden="true"
-                  style={{ left: `${r.xPct}%`, top: `${r.yPct}%` }}
-                  className="pointer-events-none absolute z-10 h-0 w-0"
+                  style={{ left: `${r.xPx}px`, top: `${r.yPx}px` }}
+                  className="pointer-events-none absolute z-25 h-20 w-20 -translate-x-1/2 -translate-y-1/2"
                 >
                   <motion.span
                     initial={{ scale: 0.15, opacity: 0.35 }}
@@ -3011,11 +3121,11 @@ export function ScrollArtifact({
                     onAnimationComplete={() =>
                       setSheetRipples((prev) => prev.filter((item) => item.id !== r.id))
                     }
-                    className="-mt-10 -ml-10 block h-20 w-20 rounded-full border border-neutral-950/25 dark:border-white/25"
+                    className="block h-full w-full rounded-full border border-neutral-950/25 dark:border-white/25"
                   />
                 </span>
               ))}
-            {!prefersReducedMotion && (
+            {enableSpotlights && (
               <>
                 <motion.span
                   aria-hidden="true"
@@ -3029,7 +3139,7 @@ export function ScrollArtifact({
                 />
               </>
             )}
-            {isOpen && !prefersReducedMotion && (
+            {isOpen && !prefersReducedMotion && features.tier !== 'low' && (
               <motion.span
                 key={`open-parchment-sweep-${openCycle}`}
                 aria-hidden="true"
@@ -3157,7 +3267,7 @@ export function ScrollArtifact({
                 aria-hidden="true"
                 viewBox="0 0 240 240"
                 fill="none"
-                style={{ x: outerFrameX, y: outerFrameY }}
+                style={disable3D ? undefined : { x: outerFrameX, y: outerFrameY }}
                 className="pointer-events-none absolute top-1/2 left-1/2 z-0 h-72 w-72 -translate-x-1/2 -translate-y-1/2 text-neutral-950 opacity-[0.036] dark:text-white dark:opacity-[0.045] sm:h-[26rem] sm:w-[26rem]"
               >
                 <circle cx="120" cy="120" r="108" stroke="currentColor" strokeWidth="0.8" />
@@ -3375,11 +3485,13 @@ export function ScrollArtifact({
                       referrerPolicy="no-referrer"
                       className="h-14 w-14 rounded-full object-cover grayscale contrast-125 sm:h-18 sm:w-18"
                     />
-                    <motion.span
-                      aria-hidden="true"
-                      style={{ backgroundImage: sealSheenBg }}
-                      className="pointer-events-none absolute inset-0 rounded-full"
-                    />
+                    {enableSpotlights && (
+                      <motion.span
+                        aria-hidden="true"
+                        style={{ backgroundImage: sealSheenBg }}
+                        className="pointer-events-none absolute inset-0 rounded-full"
+                      />
+                    )}
                   </PhysicalButton>
                 </motion.div>
 
@@ -3501,9 +3613,9 @@ export function ScrollArtifact({
                   >
                     {(
                       [
-                        { id: 'sm', label: 'A-' },
-                        { id: 'md', label: 'A' },
-                        { id: 'lg', label: 'A+' },
+                        { id: 'sm', label: 'A−', sizeClass: 'min-w-[30px] text-[10px] font-medium' },
+                        { id: 'md', label: 'A', sizeClass: 'min-w-[28px] text-[13px] font-semibold' },
+                        { id: 'lg', label: 'A+', sizeClass: 'min-w-[32px] text-[15.5px] font-bold' },
                       ] as const
                     ).map((opt) => {
                       const active = readingScale === opt.id;
@@ -3519,16 +3631,16 @@ export function ScrollArtifact({
                             }
                           }}
                           aria-pressed={active}
-                          className={`dock-key cursor-pointer px-2 py-1 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap shrink-0 ${
+                          className={`dock-key h-7 cursor-pointer px-2 font-display leading-none whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${opt.sizeClass} ${
                             active
-                              ? 'text-white dark:text-neutral-950'
+                              ? 'text-[#faf9f5] dark:text-neutral-950'
                               : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="reading-scale-bg"
-                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                               className="dock-key-pill-active absolute inset-0"
                             />
                           )}
@@ -3685,10 +3797,7 @@ export function ScrollArtifact({
               </motion.div>
 
               <div
-                style={{
-                  fontSize:
-                    readingScale === 'sm' ? '0.92em' : readingScale === 'lg' ? '1.08em' : '1em',
-                }}
+                data-reading-scale={readingScale}
                 className="transition-[font-size] duration-200"
               >
               <AnimatePresence mode="wait" initial={false}>
@@ -4039,6 +4148,49 @@ export function ScrollArtifact({
                               )}
                           </div>
                         </div>
+
+                        {compareLeft && !compareRight && (
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-neutral-900 bg-neutral-950/[0.03] px-3 py-2 dark:border-neutral-400 dark:bg-white/[0.03]">
+                            <div className="flex min-w-0 items-center gap-2 text-xs">
+                              <Scale className="h-3.5 w-3.5 shrink-0 text-neutral-950 dark:text-white" />
+                              <span className="font-mono text-[10px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                                {copy.compareBarTitle}:
+                              </span>
+                              <span dir="auto" className="truncate font-display text-base font-semibold text-neutral-950 dark:text-white">
+                                {compareLeft.displayName}
+                              </span>
+                              <span className="hidden font-mono text-[10px] text-neutral-500 sm:inline">
+                                · {copy.compareBarSelectHint}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              {members.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const pool = members.filter((m) => m.id !== compareLeft.id);
+                                    const pick = pool[Math.floor(Math.random() * pool.length)];
+                                    if (pick) {
+                                      soundEngine.playCardDraw();
+                                      setCompareRight(pick);
+                                    }
+                                  }}
+                                  className="btn-keycap-primary cursor-pointer gap-1 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase whitespace-nowrap"
+                                >
+                                  <Shuffle className="h-3 w-3" aria-hidden="true" />
+                                  <span>{copy.compareVsRandomLabel}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setCompareLeft(null)}
+                                className="btn-keycap cursor-pointer px-2 py-1 font-mono text-[10px] uppercase"
+                              >
+                                {copy.clearFilterLabel}
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -4218,9 +4370,18 @@ export function ScrollArtifact({
                                         copiedLinkLabel={copy.copiedLinkLabel}
                                         isAdmin={isAdmin}
                                         moderateMemberLabel={copy.moderateMemberLabel}
+                                        honorsLabel={copy.honorsLabel}
+                                        resolveHonorLabel={resolveHonorLabel}
+                                        compareLabel={
+                                          compareLeft?.id === member.id
+                                            ? copy.compareQueuedBtnLabel
+                                            : copy.compareBtnLabel
+                                        }
+                                        isComparePinned={compareLeft?.id === member.id}
                                         onCopy={(m) => void handleCopyUsername(m)}
                                         onToggleExpand={handleToggleExpand}
                                         onInspectCredential={(m) => setCredentialMember(m)}
+                                        onCompare={handleTriggerCompare}
                                         onModerate={(m) => {
                                           setModTargetId(m.id);
                                           setActiveTab('mod');
@@ -4278,9 +4439,18 @@ export function ScrollArtifact({
                               copiedLinkLabel={copy.copiedLinkLabel}
                               isAdmin={isAdmin}
                               moderateMemberLabel={copy.moderateMemberLabel}
+                              honorsLabel={copy.honorsLabel}
+                              resolveHonorLabel={resolveHonorLabel}
+                              compareLabel={
+                                compareLeft?.id === member.id
+                                  ? copy.compareQueuedBtnLabel
+                                  : copy.compareBtnLabel
+                              }
+                              isComparePinned={compareLeft?.id === member.id}
                               onCopy={(m) => void handleCopyUsername(m)}
                               onToggleExpand={handleToggleExpand}
                               onInspectCredential={(m) => setCredentialMember(m)}
+                              onCompare={handleTriggerCompare}
                               onModerate={(m) => {
                                 setModTargetId(m.id);
                                 setActiveTab('mod');
@@ -4435,6 +4605,16 @@ export function ScrollArtifact({
                       <HelpCircle className="h-3 w-3" aria-hidden="true" />
                       <span>{copy.deskGuideLabel} · ?</span>
                     </button>
+                    {onOpenGraphics && (
+                      <button
+                        type="button"
+                        onClick={onOpenGraphics}
+                        className="btn-keycap min-h-[32px] cursor-pointer gap-1.5 px-3 py-1 font-mono text-[10px] tracking-[0.12em] uppercase"
+                      >
+                        <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+                        <span>{copy.graphicsSettingsLabel}</span>
+                      </button>
+                    )}
                     {onOpenOwnerAuth && (
                       <button
                         type="button"
@@ -4524,11 +4704,13 @@ export function ScrollArtifact({
               transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
               className="pointer-events-none absolute inset-x-0 h-3 bg-gradient-to-b from-transparent via-white/60 to-transparent dark:via-white/35"
             />
-            <motion.span
-              aria-hidden="true"
-              style={{ backgroundImage: rodSheenBg }}
-              className="pointer-events-none absolute inset-0 opacity-75"
-            />
+            {enableSpotlights && (
+              <motion.span
+                aria-hidden="true"
+                style={{ backgroundImage: rodSheenBg }}
+                className="pointer-events-none absolute inset-0 opacity-75"
+              />
+            )}
             {isPullReady && isOpen && (
               <span className="relative z-10 font-mono text-[10px] tracking-[0.22em] text-neutral-800 uppercase dark:text-neutral-200">
                 {copy.pullToCloseHint}
@@ -4625,16 +4807,16 @@ export function ScrollArtifact({
             >
               <span className="h-px w-8 bg-current" />
               <motion.span
-                animate={prefersReducedMotion ? undefined : { rotate: [45, 135, 45] }}
-                transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+                animate={enableLoops ? { rotate: [45, 135, 45] } : { rotate: 45 }}
+                transition={{ duration: 8, repeat: enableLoops ? Infinity : 0, ease: 'easeInOut' }}
                 className="h-1.5 w-1.5 border border-current"
               />
               <span className="h-px w-8 bg-current" />
             </div>
 
             <motion.p
-              animate={prefersReducedMotion ? undefined : { opacity: [0.68, 1, 0.68] }}
-              transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+              animate={enableLoops ? { opacity: [0.68, 1, 0.68] } : { opacity: 0.9 }}
+              transition={{ duration: 3, repeat: enableLoops ? Infinity : 0, ease: 'easeInOut' }}
               className="mt-3.5 text-[11px] font-medium tracking-[0.14em] text-neutral-700 uppercase dark:text-neutral-400 sm:mt-4 sm:text-xs sm:tracking-[0.22em]"
             >
               {copy.clickToOpen}
@@ -4672,7 +4854,7 @@ export function ScrollArtifact({
               soundMode="none"
               aria-label={copy.backToTopLabel}
               title={copy.backToTopLabel}
-              className="btn-keycap h-11 w-11 cursor-pointer shadow-[0_10px_24px_rgba(12,12,10,0.14)] backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+              className="btn-keycap h-11 w-11 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
             >
               <ArrowUp className="relative z-10 h-4 w-4" />
             </PhysicalButton>
@@ -4684,6 +4866,22 @@ export function ScrollArtifact({
         lang={lang}
         guildName={guildName}
         onClose={() => setCredentialMember(null)}
+      />
+      <MemberCompareModal
+        leftMember={compareLeft}
+        rightMember={compareRight}
+        allMembers={members}
+        lang={lang}
+        onChangeLeft={(m) => setCompareLeft(m)}
+        onChangeRight={(m) => setCompareRight(m)}
+        onSwap={() => {
+          setCompareLeft(compareRight);
+          setCompareRight(compareLeft);
+        }}
+        onClose={() => {
+          setCompareLeft(null);
+          setCompareRight(null);
+        }}
       />
       <DeskGuideModal
         open={isDeskGuideOpen}

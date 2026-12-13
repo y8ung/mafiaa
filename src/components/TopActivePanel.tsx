@@ -7,10 +7,11 @@ import {
   useSpring,
 } from 'motion/react';
 import { Check, Copy, Mic } from 'lucide-react';
+import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type { ActivityStats, SyndicateMember } from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
-import { getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
+import { getLocalPointerCoords, getLocalPointerPercent, type LocalRipplePoint } from '../utils/pointerCoords';
 import { soundEngine } from '../utils/soundEngine';
 import { AnimatedCounter } from './AnimatedCounter';
 import { PhysicalButton, triggerHaptic } from './PhysicalControl';
@@ -117,6 +118,11 @@ function ActiveLeaderRow({
 }: ActiveLeaderRowProps) {
   const rowRef = useRef<HTMLButtonElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enable3D = !prefersReducedMotion && features.tiltAndSensors;
+  const enableSpotlight = !prefersReducedMotion && features.pointerEffects === 'full';
+  const enableRipple = !prefersReducedMotion && features.pointerEffects !== 'off';
+  const enableLoops = !prefersReducedMotion && features.ambientLoops;
   const pointerX = useMotionValue(50);
   const pointerY = useMotionValue(50);
   const rawCardTiltX = useMotionValue(0);
@@ -127,10 +133,13 @@ function ActiveLeaderRow({
   const spotlight = useMotionTemplate`radial-gradient(280px circle at ${pointerX}% ${pointerY}%, rgba(128,128,128,0.12), transparent 72%)`;
 
   const updatePointer = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!enable3D && !enableSpotlight) return;
     const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
-    pointerX.set(xPct);
-    pointerY.set(yPct);
-    if (!prefersReducedMotion) {
+    if (enableSpotlight) {
+      pointerX.set(xPct);
+      pointerY.set(yPct);
+    }
+    if (enable3D) {
       const nx = xPct / 100;
       const ny = yPct / 100;
       rawCardTiltY.set((nx - 0.5) * 3.0);
@@ -146,14 +155,18 @@ function ActiveLeaderRow({
   const handlePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     soundEngine.playTapDetent();
     triggerHaptic(5);
-    const { xPct, yPct } = getLocalPointerPercent(e, rowRef.current);
-    pointerX.set(xPct);
-    pointerY.set(yPct);
-    setRipple({
-      id: Date.now() + Math.random(),
-      xPct,
-      yPct,
-    });
+    if (e.isPrimary === false || (!enableRipple && !enableSpotlight)) return;
+    const coords = getLocalPointerCoords(e, rowRef.current);
+    if (enableSpotlight) {
+      pointerX.set(coords.xPct);
+      pointerY.set(coords.yPct);
+    }
+    if (enableRipple) {
+      setRipple({
+        id: Date.now() + Math.random(),
+        ...coords,
+      });
+    }
   };
 
   const msgScore = periodMsgs;
@@ -197,35 +210,41 @@ function ActiveLeaderRow({
         onPointerLeave={resetCardTilt}
         onPointerCancel={resetCardTilt}
         onPointerDown={handlePointerDown}
-        style={{
-          rotateX: prefersReducedMotion ? 0 : cardTiltX,
-          rotateY: prefersReducedMotion ? 0 : cardTiltY,
-          transformPerspective: 900,
-        }}
-        whileHover={{ y: -1.5, x: isRtl ? -3 : 3 }}
+        style={
+          enable3D
+            ? {
+                rotateX: cardTiltX,
+                rotateY: cardTiltY,
+                transformPerspective: 900,
+              }
+            : undefined
+        }
+        whileHover={enable3D ? { y: -1.5, x: isRtl ? -3 : 3 } : undefined}
         whileTap={{ scale: 0.985 }}
         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
         className="group relative -mx-1 flex w-[calc(100%+0.5rem)] cursor-pointer items-center justify-between gap-2.5 overflow-hidden rounded-sm px-1.5 py-3.5 text-start transition-colors hover:bg-neutral-950/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white sm:-mx-2 sm:w-[calc(100%+1rem)] sm:gap-4 sm:px-2.5 sm:py-4"
       >
-        <motion.span
-          aria-hidden="true"
-          style={{ backgroundImage: spotlight }}
-          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
-        />
+        {enableSpotlight && (
+          <motion.span
+            aria-hidden="true"
+            style={{ backgroundImage: spotlight }}
+            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-active:opacity-100"
+          />
+        )}
 
-        {ripple && (
+        {enableRipple && ripple && (
           <span
             key={ripple.id}
             aria-hidden="true"
-            style={{ left: `${ripple.xPct}%`, top: `${ripple.yPct}%` }}
-            className="pointer-events-none absolute h-0 w-0"
+            style={{ left: `${ripple.xPx}px`, top: `${ripple.yPx}px` }}
+            className="pointer-events-none absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2"
           >
             <motion.span
               initial={{ scale: 0, opacity: 0.25 }}
               animate={{ scale: 3.2, opacity: 0 }}
               transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
               onAnimationComplete={() => setRipple(null)}
-              className="-mt-12 -ml-12 block h-24 w-24 rounded-full bg-neutral-950/15 dark:bg-white/20"
+              className="block h-full w-full rounded-full bg-neutral-950/15 dark:bg-white/20"
             />
           </span>
         )}
@@ -243,7 +262,7 @@ function ActiveLeaderRow({
 
           {entry.avatarUrl ? (
             <div className="relative shrink-0 rounded-full border border-neutral-300 p-0.5 transition-all duration-200 group-hover:scale-105 group-hover:border-neutral-950 dark:border-neutral-700 dark:group-hover:border-white">
-              {entry.inVoice && !prefersReducedMotion && (
+              {entry.inVoice && enableLoops && (
                 <motion.span
                   aria-hidden="true"
                   animate={{ scale: [1, 1.32, 1], opacity: [0.45, 0, 0.45] }}
@@ -275,7 +294,7 @@ function ActiveLeaderRow({
                 isLeader ? 'h-10 w-10 text-sm sm:h-12 sm:w-12 sm:text-base' : 'h-9 w-9 text-xs sm:h-11 sm:w-11 sm:text-sm'
               }`}
             >
-              {entry.inVoice && !prefersReducedMotion && (
+              {entry.inVoice && enableLoops && (
                 <motion.span
                   aria-hidden="true"
                   animate={{ scale: [1, 1.32, 1], opacity: [0.45, 0, 0.45] }}
@@ -313,7 +332,7 @@ function ActiveLeaderRow({
                   <span className="inline-flex items-center gap-1 font-mono font-medium text-neutral-950 dark:text-white">
                     <Mic className="h-2.5 w-2.5" aria-hidden="true" />
                     <span>{entry.voiceChannelName || inVoiceBadge}</span>
-                    {!prefersReducedMotion && (
+                    {enableLoops && (
                       <span aria-hidden="true" className="ms-0.5 inline-flex h-2.5 items-end gap-[1.5px]">
                         {[0, 1].map((b) => (
                           <motion.span
@@ -448,6 +467,9 @@ export function TopActivePanel({
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enableMetricTilt = !prefersReducedMotion && features.tiltAndSensors;
+  const enableLoops = !prefersReducedMotion && features.ambientLoops;
   const [period, setPeriod] = useState<ActivityPeriod>('today');
   const [filterMode, setFilterMode] = useState<ActivityFilterMode>('all');
   const [copiedBoard, setCopiedBoard] = useState(false);
@@ -795,10 +817,10 @@ export function TopActivePanel({
         <dl className="mt-4 grid grid-cols-2 gap-y-4 border-y border-neutral-200/95 py-3.5 dark:border-neutral-800 sm:mt-5 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-neutral-200/95 sm:py-4 sm:dark:divide-neutral-800">
           <motion.div
             key={`metric-msgs-${period}`}
-            initial={prefersReducedMotion ? false : { rotateX: -20, y: -4, opacity: 0.45 }}
+            initial={enableMetricTilt ? { rotateX: -20, y: -4, opacity: 0.45 } : false}
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0 }}
-            style={{ transformPerspective: 700, transformOrigin: 'top center' }}
+            style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
             className="px-2 text-center sm:px-3"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
@@ -811,10 +833,10 @@ export function TopActivePanel({
 
           <motion.div
             key={`metric-voice-${period}`}
-            initial={prefersReducedMotion ? false : { rotateX: -20, y: -4, opacity: 0.45 }}
+            initial={enableMetricTilt ? { rotateX: -20, y: -4, opacity: 0.45 } : false}
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0.045 }}
-            style={{ transformPerspective: 700, transformOrigin: 'top center' }}
+            style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
             className="px-2 text-center sm:px-3"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
@@ -834,10 +856,10 @@ export function TopActivePanel({
 
           <motion.div
             key={`metric-active-${period}`}
-            initial={prefersReducedMotion ? false : { rotateX: -20, y: -4, opacity: 0.45 }}
+            initial={enableMetricTilt ? { rotateX: -20, y: -4, opacity: 0.45 } : false}
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0.09 }}
-            style={{ transformPerspective: 700, transformOrigin: 'top center' }}
+            style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
             className="px-2 text-center sm:px-3"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
@@ -850,10 +872,10 @@ export function TopActivePanel({
 
           <motion.div
             key={`metric-online-${period}`}
-            initial={prefersReducedMotion ? false : { rotateX: -20, y: -4, opacity: 0.45 }}
+            initial={enableMetricTilt ? { rotateX: -20, y: -4, opacity: 0.45 } : false}
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0.135 }}
-            style={{ transformPerspective: 700, transformOrigin: 'top center' }}
+            style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
             className="px-2 text-center sm:px-3"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
@@ -947,7 +969,7 @@ export function TopActivePanel({
             <h3 className="flex items-center gap-2 font-mono text-[10.5px] tracking-[0.16em] text-neutral-800 uppercase dark:text-neutral-300">
               <Mic className="h-3 w-3" aria-hidden="true" />
               <span>{copy.liveVoiceHeading}</span>
-              {!prefersReducedMotion && (
+              {enableLoops && (
                 <span aria-hidden="true" className="ms-1 inline-flex h-2.5 items-end gap-[2px]">
                   {[0, 1, 2].map((bar) => (
                     <motion.span
@@ -998,7 +1020,7 @@ export function TopActivePanel({
                         className="btn-keycap min-h-[40px] cursor-pointer gap-2 px-2.5 py-1.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                       >
                         <span className="relative shrink-0">
-                          {!prefersReducedMotion && (
+                          {enableLoops && (
                             <motion.span
                               aria-hidden="true"
                               animate={{ scale: [1, 1.4, 1], opacity: [0.45, 0, 0.45] }}
