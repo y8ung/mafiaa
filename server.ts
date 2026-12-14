@@ -22,6 +22,7 @@ import {
   addBlacklistEntry,
   addBotDispatch,
   addBotTemplate,
+  addScheduledDispatch,
   addStaffNote,
   addWarningEntry,
   appendModAuditEntry,
@@ -30,26 +31,42 @@ import {
   cleanModText,
   cleanMultilineModText,
   clearPasscodeFailures,
+  completeScheduledDispatchRun,
+  discordAddMessageReaction,
   discordBanMember,
   discordCreateChannelInvite,
+  discordCreateGuildChannel,
+  discordCreateGuildRole,
+  discordCreateMessageThread,
+  discordCreateScheduledEvent,
+  discordDeleteChannel,
   discordDeleteChannelMessage,
+  discordDeleteGuildRole,
+  discordDeleteInvite,
+  discordDeleteScheduledEvent,
   discordEditChannelMessage,
+  discordFetchBotNickname,
   discordFetchChannelMessages,
   discordFetchGuildBans,
+  discordFetchGuildInvites,
   discordFetchGuildRoles,
   discordFetchGuildTextChannels,
   discordFetchGuildVoiceChannels,
+  discordFetchNativeAuditLogs,
+  discordFetchScheduledEvents,
   discordKickMember,
   discordPatchMember,
   discordPurgeChannelMessages,
   discordSendChannelMessage,
   discordSendDirectMessage,
+  discordSetBotNickname,
   discordSetChannelLock,
   discordSetChannelSlowmode,
   discordSetChannelTopic,
   discordSetMemberRole,
   discordSetMessagePin,
   discordUnbanMember,
+  discordUpdateGuildRole,
   getBlacklistEntries,
   getBotDispatches,
   getBotTemplates,
@@ -58,9 +75,11 @@ import {
   getGuildOwnerId,
   getModAuditLog,
   getPasscodeAuthCapabilities,
+  getScheduledDispatches,
   getServerAnnouncement,
   getStaffNotes,
   getWarningEntries,
+  getWelcomeConfig,
   isUserBlacklisted,
   isValidDiscordSnowflake,
   loadModerationStores,
@@ -68,15 +87,20 @@ import {
   removeBlacklistEntry,
   removeBotDispatch,
   removeBotTemplate,
+  removeScheduledDispatch,
   removeStaffNote,
   removeWarningEntry,
   sanitizeSafeHttpUrl,
   setCustomRules,
   setServerAnnouncement,
+  setWelcomeConfig,
   updateBotDispatch,
   verifyDiscordUserAdmin,
   verifyPasscode,
+  type BotEmbedDraftStored,
   type DiscordEmbedPayload,
+  type ScheduledDispatchEntry,
+  type ScheduledDispatchRecurrence,
   type ServerAnnouncement,
 } from './server/moderation.ts';
 
@@ -1463,12 +1487,204 @@ async function fetchFromDiscordApi(): Promise<RosterPayload> {
   });
 
   await writeRoster(roster);
+
+  // Check for newly arrived guild members for welcome / auto-role automation
+  const nextKnownIds = new Set(members.map((m) => m.id));
+  if (knownRosterMemberIds !== null) {
+    const welcomeCfg = getWelcomeConfig();
+    if (welcomeCfg.enabled && isValidDiscordSnowflake(welcomeCfg.channelId)) {
+      const recentJoinCutoffMs = Date.now() - 24 * 3_600_000;
+      const newcomers = members.filter((m) => {
+        if (knownRosterMemberIds!.has(m.id)) return false;
+        const joinedMs = m.joinedAt ? Date.parse(m.joinedAt) : 0;
+        return !joinedMs || joinedMs >= recentJoinCutoffMs;
+      });
+      for (const newcomer of newcomers.slice(0, 5)) {
+        try {
+          if (welcomeCfg.autoRoleId && isValidDiscordSnowflake(welcomeCfg.autoRoleId)) {
+            await discordSetMemberRole(
+              newcomer.id,
+              welcomeCfg.autoRoleId,
+              true,
+              'Auto-assigned welcome role',
+            );
+          }
+          const formattedBody = (welcomeCfg.message || '')
+            .replace(/\{user\}/g, `<@${newcomer.id}>`)
+            .replace(/\{server\}/g, roster.guildName);
+          const colorNum = /^#[0-9a-fA-F]{6}$/.test(welcomeCfg.colorHex)
+            ? Number.parseInt(welcomeCfg.colorHex.slice(1), 16)
+            : 0xb45309;
+          await discordSendChannelMessage(welcomeCfg.channelId, {
+            content: `<@${newcomer.id}>`,
+            embed: {
+              title: welcomeCfg.title || `Welcome to ${roster.guildName}`,
+              description: formattedBody || `Welcome <@${newcomer.id}> to **${roster.guildName}**.`,
+              color: colorNum,
+              footerText: `${roster.guildName} · Automated Welcome`,
+              timestamp: true,
+            },
+          });
+        } catch {
+          // Non-fatal welcome error
+        }
+      }
+    }
+  }
+  knownRosterMemberIds = nextKnownIds;
+
   return roster;
+}
+
+let knownRosterMemberIds: Set<string> | null = null;
+let schedulerRunning = false;
+
+function parseEmbedFromBody(raw: unknown): DiscordEmbedPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const title = cleanModText(rec['title'], 256);
+  const description = cleanMultilineModText(rec['description'], 4000);
+  const url = sanitizeSafeHttpUrl(rec['url'], 500) ?? undefined;
+  const authorName = cleanModText(rec['authorName'], 256);
+  const footerText = cleanModText(rec['footerText'], 2048);
+  const thumbnailUrl = sanitizeSafeHttpUrl(rec['thumbnailUrl'], 500) ?? undefined;
+  const imageUrl = sanitizeSafeHttpUrl(rec['imageUrl'], 500) ?? undefined;
+  const timestamp = Boolean(rec['timestamp']);
+
+  let color: number | undefined;
+  if (typeof rec['colorHex'] === 'string' && /^#[0-9a-fA-F]{6}$/.test(rec['colorHex'].trim())) {
+    color = Number.parseInt(rec['colorHex'].trim().slice(1), 16);
+  } else if (typeof rec['color'] === 'number' && Number.isFinite(rec['color'])) {
+    color = Math.max(0, Math.min(0xffffff, Math.round(rec['color'])));
+  }
+
+  const fields = Array.isArray(rec['fields'])
+    ? rec['fields']
+        .slice(0, 10)
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const f = item as Record<string, unknown>;
+          const name = cleanModText(f['name'], 256);
+          const value = cleanMultilineModText(f['value'], 1024);
+          if (!name || !value) return null;
+          return { name, value, inline: Boolean(f['inline']) };
+        })
+        .filter((f): f is { name: string; value: string; inline: boolean } => Boolean(f))
+    : undefined;
+
+  if (
+    !title &&
+    !description &&
+    !authorName &&
+    !footerText &&
+    !imageUrl &&
+    !thumbnailUrl &&
+    (!fields || fields.length === 0)
+  ) {
+    return null;
+  }
+
+  return {
+    title: title || undefined,
+    description: description || undefined,
+    url,
+    color,
+    authorName: authorName || undefined,
+    footerText: footerText || undefined,
+    thumbnailUrl,
+    imageUrl,
+    timestamp,
+    fields,
+  };
+}
+
+function parseEmbedDraftStored(raw: unknown): BotEmbedDraftStored | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const parsed = parseEmbedFromBody(raw);
+  if (!parsed) return null;
+  const colorHex =
+    typeof rec['colorHex'] === 'string' && /^#[0-9a-fA-F]{6}$/.test(rec['colorHex'].trim())
+      ? rec['colorHex'].trim()
+      : '#171717';
+  return {
+    title: parsed.title ?? '',
+    description: parsed.description ?? '',
+    url: parsed.url ?? '',
+    colorHex,
+    authorName: parsed.authorName ?? '',
+    footerText: parsed.footerText ?? '',
+    thumbnailUrl: parsed.thumbnailUrl ?? '',
+    imageUrl: parsed.imageUrl ?? '',
+    timestamp: Boolean(parsed.timestamp),
+    fields: parsed.fields ?? [],
+  };
+}
+
+async function executeScheduledDispatch(item: ScheduledDispatchEntry, actorOverride?: string): Promise<void> {
+  const embedPayload = item.embed ? parseEmbedFromBody(item.embed) : null;
+  const sent = await discordSendChannelMessage(item.channelId, {
+    content: item.content || undefined,
+    embed: embedPayload,
+  });
+  for (const emoji of item.reactions.slice(0, 6)) {
+    try {
+      await discordAddMessageReaction(item.channelId, sent.id, emoji);
+    } catch {
+      // Ignore unsupported emoji reactions
+    }
+  }
+  const previewSource =
+    embedPayload?.title || item.content || embedPayload?.description || 'Scheduled dispatch';
+  await addBotDispatch({
+    channelId: item.channelId,
+    channelName: item.channelName,
+    messageId: sent.id,
+    mode: embedPayload ? 'embed' : 'message',
+    preview: cleanModText(previewSource, 160),
+    embedTitle: embedPayload?.title || null,
+    pinned: sent.pinned,
+    sentBy: actorOverride || `${item.createdBy} (Scheduled)`,
+  });
+  await completeScheduledDispatchRun(item.id);
+}
+
+function startScheduledDispatchLoop(): void {
+  const tick = async () => {
+    if (schedulerRunning || !getDiscordBotConfig()) return;
+    schedulerRunning = true;
+    try {
+      const nowMs = Date.now();
+      const due = getScheduledDispatches().filter((s) => {
+        const ms = Date.parse(s.nextRunAt);
+        return Number.isFinite(ms) && ms <= nowMs;
+      });
+      for (const job of due) {
+        try {
+          await executeScheduledDispatch(job);
+        } catch {
+          // Leave in queue or advance? Advance recurring so failing doesn't infinite-spam
+          await completeScheduledDispatchRun(job.id);
+        }
+      }
+    } finally {
+      schedulerRunning = false;
+    }
+  };
+  const timer = setInterval(() => {
+    void tick();
+  }, 30_000);
+  if (typeof timer.unref === 'function') {
+    timer.unref();
+  }
 }
 
 async function startServer() {
   await Promise.all([loadVoiceStats(), loadMessageStats(), loadModerationStores()]);
+  const initialRoster = await readRoster();
+  knownRosterMemberIds = new Set(initialRoster.members.map((m) => m.id));
   startDiscordVoiceGateway();
+  startScheduledDispatchLoop();
 
   const app = express();
   app.set('trust proxy', 1);
@@ -1794,14 +2010,18 @@ async function startServer() {
 
   app.get('/api/mod/overview', requireAdminSession, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const [roster, bansResult, ownerId, roles, voiceChannels, textChannels] = await Promise.all([
-      readRoster(),
-      discordFetchGuildBans(),
-      getGuildOwnerId(),
-      discordFetchGuildRoles(),
-      discordFetchGuildVoiceChannels(),
-      discordFetchGuildTextChannels(),
-    ]);
+    const [roster, bansResult, ownerId, roles, voiceChannels, textChannels, botNickname, invites, scheduledEvents] =
+      await Promise.all([
+        readRoster(),
+        discordFetchGuildBans(),
+        getGuildOwnerId(),
+        discordFetchGuildRoles(),
+        discordFetchGuildVoiceChannels(),
+        discordFetchGuildTextChannels(),
+        discordFetchBotNickname(),
+        discordFetchGuildInvites(),
+        discordFetchScheduledEvents(),
+      ]);
     const botCfg = getDiscordBotConfig();
     const warnings = getWarningEntries();
 
@@ -1846,6 +2066,7 @@ async function startServer() {
 
     res.json({
       botConfigured: Boolean(botCfg),
+      botNickname,
       guildId: botCfg?.guildId ?? roster.guildId ?? null,
       ownerId,
       memberModStates,
@@ -1862,6 +2083,10 @@ async function startServer() {
       auditLog: getModAuditLog(),
       botDispatches: getBotDispatches(),
       botTemplates: getBotTemplates(),
+      scheduledDispatches: getScheduledDispatches(),
+      welcomeConfig: getWelcomeConfig(),
+      invites,
+      scheduledEvents,
     });
   });
 
@@ -2534,10 +2759,28 @@ async function startServer() {
       'timeout_1h',
       'kick',
       'ban_blacklist',
+      'role_add',
+      'role_remove',
     ]);
+    const roleId = cleanModText(req.body?.roleId, 32);
     if (userIds.length === 0 || typeof action !== 'string' || !validActions.has(action)) {
       res.status(400).json({ error: 'Select valid members and a batch action.' });
       return;
+    }
+    if ((action === 'role_add' || action === 'role_remove') && !isValidDiscordSnowflake(roleId)) {
+      res.status(400).json({ error: 'Select a valid Discord role for batch role update.' });
+      return;
+    }
+
+    let matchedRoleName: string | null = null;
+    if (action === 'role_add' || action === 'role_remove') {
+      const roles = await discordFetchGuildRoles();
+      const hitRole = roles.find((r) => r.id === roleId);
+      if (!hitRole) {
+        res.status(400).json({ error: 'Selected role not found or cannot be assigned.' });
+        return;
+      }
+      matchedRoleName = hitRole.name;
     }
 
     const reason = cleanModText(req.body?.reason, 280) || `Batch ${action} via web panel`;
@@ -2576,6 +2819,19 @@ async function startServer() {
             serverDeafened: false,
           };
           memberModStatusMap.set(uid, { ...prev, communicationDisabledUntil: untilIso });
+        } else if (action === 'role_add' || action === 'role_remove') {
+          const assign = action === 'role_add';
+          await discordSetMemberRole(uid, roleId, assign, reason);
+          if (member && matchedRoleName) {
+            if (assign) {
+              if (!member.roles.includes(matchedRoleName)) {
+                member.roles = [matchedRoleName, ...member.roles];
+              }
+            } else {
+              member.roles = member.roles.filter((r) => r !== matchedRoleName);
+            }
+            member.primaryRole = member.roles[0] || 'Member';
+          }
         } else if (action === 'kick') {
           await discordKickMember(uid, reason);
           activeVoiceSessions.delete(uid);
@@ -2600,7 +2856,7 @@ async function startServer() {
       }
     }
 
-    if (action === 'kick' || action === 'ban_blacklist') {
+    if (action === 'kick' || action === 'ban_blacklist' || action === 'role_add' || action === 'role_remove') {
       await writeRoster(roster);
     }
 
@@ -2835,69 +3091,40 @@ async function startServer() {
     res.json({ ok: true, customRules: saved });
   });
 
-  const parseEmbedFromBody = (raw: unknown): DiscordEmbedPayload | null => {
-    if (!raw || typeof raw !== 'object') return null;
-    const rec = raw as Record<string, unknown>;
-    const title = cleanModText(rec['title'], 256);
-    const description = cleanMultilineModText(rec['description'], 4000);
-    const url = sanitizeSafeHttpUrl(rec['url'], 500) ?? undefined;
-    const authorName = cleanModText(rec['authorName'], 256);
-    const footerText = cleanModText(rec['footerText'], 2048);
-    const thumbnailUrl = sanitizeSafeHttpUrl(rec['thumbnailUrl'], 500) ?? undefined;
-    const imageUrl = sanitizeSafeHttpUrl(rec['imageUrl'], 500) ?? undefined;
-    const timestamp = Boolean(rec['timestamp']);
-
-    let color: number | undefined;
-    if (typeof rec['colorHex'] === 'string' && /^#[0-9a-fA-F]{6}$/.test(rec['colorHex'].trim())) {
-      color = Number.parseInt(rec['colorHex'].trim().slice(1), 16);
-    } else if (typeof rec['color'] === 'number' && Number.isFinite(rec['color'])) {
-      color = Math.max(0, Math.min(0xffffff, Math.round(rec['color'])));
-    }
-
-    const fields = Array.isArray(rec['fields'])
-      ? rec['fields']
-          .slice(0, 10)
-          .map((item) => {
-            if (!item || typeof item !== 'object') return null;
-            const f = item as Record<string, unknown>;
-            const name = cleanModText(f['name'], 256);
-            const value = cleanMultilineModText(f['value'], 1024);
-            if (!name || !value) return null;
-            return { name, value, inline: Boolean(f['inline']) };
-          })
-          .filter((f): f is { name: string; value: string; inline: boolean } => Boolean(f))
-      : undefined;
-
-    if (!title && !description && !authorName && !footerText && !imageUrl && !thumbnailUrl && (!fields || fields.length === 0)) {
-      return null;
-    }
-
-    return {
-      title: title || undefined,
-      description: description || undefined,
-      url,
-      color,
-      authorName: authorName || undefined,
-      footerText: footerText || undefined,
-      thumbnailUrl,
-      imageUrl,
-      timestamp,
-      fields,
-    };
-  };
-
   app.post('/api/mod/bot/dispatch', requireAllowedOrigin, requireAdminSession, async (req, res) => {
-    const channelId = cleanModText(req.body?.channelId, 32);
-    if (!isValidDiscordSnowflake(channelId)) {
-      res.status(400).json({ error: 'Select a valid Discord text channel.' });
+    const rawChannelIds: string[] = Array.isArray(req.body?.channelIds)
+      ? req.body.channelIds
+          .filter((id: unknown): id is string => typeof id === 'string' && isValidDiscordSnowflake(id.trim()))
+          .map((id: string) => id.trim())
+      : [];
+    const singleChannelId = cleanModText(req.body?.channelId, 32);
+    const targetChannelIds = Array.from(
+      new Set(
+        rawChannelIds.length > 0
+          ? rawChannelIds
+          : isValidDiscordSnowflake(singleChannelId)
+            ? [singleChannelId]
+            : [],
+      ),
+    ).slice(0, 8);
+
+    if (targetChannelIds.length === 0) {
+      res.status(400).json({ error: 'Select at least one valid Discord text channel.' });
       return;
     }
 
     const content = cleanMultilineModText(req.body?.content, 2000);
     const embed = parseEmbedFromBody(req.body?.embed);
     const replyRaw = cleanModText(req.body?.replyToMessageId, 32);
-    const replyToMessageId = isValidDiscordSnowflake(replyRaw) ? replyRaw : null;
+    const replyToMessageId =
+      targetChannelIds.length === 1 && isValidDiscordSnowflake(replyRaw) ? replyRaw : null;
     const suppressMentions = Boolean(req.body?.suppressMentions);
+    const reactions: string[] = Array.isArray(req.body?.reactions)
+      ? req.body.reactions
+          .map((r: unknown) => cleanModText(r, 32))
+          .filter(Boolean)
+          .slice(0, 6)
+      : [];
 
     let pollPayload: {
       question: string;
@@ -2930,20 +3157,8 @@ async function startServer() {
     }
 
     try {
-      const sent = await discordSendChannelMessage(channelId, {
-        content: content || undefined,
-        embed,
-        replyToMessageId,
-        suppressMentions,
-        poll: pollPayload,
-      });
-
       const channels = await discordFetchGuildTextChannels();
-      const chName =
-        channels.find((c) => c.id === channelId)?.name ||
-        cleanModText(req.body?.channelName, 64) ||
-        channelId;
-
+      const channelNameMap = new Map(channels.map((c) => [c.id, c.name]));
       const actorName = getActorName(req);
       const mode: 'message' | 'embed' | 'poll' = pollPayload
         ? 'poll'
@@ -2953,32 +3168,67 @@ async function startServer() {
       const previewSource =
         pollPayload?.question || embed?.title || content || embed?.description || 'Bot dispatch';
 
-      const dispatch = await addBotDispatch({
-        channelId,
-        channelName: chName,
-        messageId: sent.id,
-        mode,
-        preview: cleanModText(previewSource, 160),
-        embedTitle: embed?.title || pollPayload?.question || null,
-        pinned: sent.pinned,
-        sentBy: actorName,
-      });
+      const dispatches = [];
+      for (const chId of targetChannelIds) {
+        const sent = await discordSendChannelMessage(chId, {
+          content: content || undefined,
+          embed,
+          replyToMessageId,
+          suppressMentions,
+          poll: pollPayload,
+        });
+
+        for (const emoji of reactions) {
+          try {
+            await discordAddMessageReaction(chId, sent.id, emoji);
+          } catch {
+            // Skip invalid custom emoji
+          }
+        }
+
+        const chName =
+          channelNameMap.get(chId) || cleanModText(req.body?.channelName, 64) || chId;
+        const entry = await addBotDispatch({
+          channelId: chId,
+          channelName: chName,
+          messageId: sent.id,
+          mode,
+          preview: cleanModText(previewSource, 160),
+          embedTitle: embed?.title || pollPayload?.question || null,
+          pinned: sent.pinned,
+          sentBy: actorName,
+        });
+        dispatches.push(entry);
+      }
+
+      const isBroadcast = targetChannelIds.length > 1;
+      const firstChName =
+        channelNameMap.get(targetChannelIds[0]) ||
+        cleanModText(req.body?.channelName, 64) ||
+        targetChannelIds[0];
 
       await appendModAuditEntry({
-        action: mode === 'poll' ? 'bot_poll' : mode === 'embed' ? 'bot_embed' : 'bot_message',
-        targetId: channelId,
-        targetName: `#${chName}`,
+        action: isBroadcast
+          ? 'bot_broadcast'
+          : mode === 'poll'
+            ? 'bot_poll'
+            : mode === 'embed'
+              ? 'bot_embed'
+              : 'bot_message',
+        targetId: targetChannelIds[0],
+        targetName: isBroadcast ? `${targetChannelIds.length} channels` : `#${firstChName}`,
         actorName,
         reason: cleanModText(previewSource, 120) || null,
-        detail:
-          mode === 'poll'
+        detail: isBroadcast
+          ? `Broadcast ${mode} across ${targetChannelIds.length} channels`
+          : mode === 'poll'
             ? `Posted Discord poll (${pollPayload?.answers.length ?? 0} options)`
             : mode === 'embed'
               ? 'Sent rich embed via bot'
               : 'Sent message via bot',
       });
 
-      res.json({ ok: true, dispatch });
+      res.json({ ok: true, dispatch: dispatches[0], count: dispatches.length });
     } catch (err) {
       res.status(400).json({
         error: err instanceof Error ? err.message : 'Failed to send bot message.',
@@ -3047,15 +3297,19 @@ async function startServer() {
         return;
       }
       const content = cleanMultilineModText(req.body?.content, 2000);
-      if (!content) {
-        res.status(400).json({ error: 'Updated message content cannot be empty.' });
+      const embed = parseEmbedFromBody(req.body?.embed);
+      if (!content && !embed) {
+        res.status(400).json({ error: 'Updated message content or embed details cannot be empty.' });
         return;
       }
 
       try {
-        await discordEditChannelMessage(channelId, messageId, { content });
+        await discordEditChannelMessage(channelId, messageId, {
+          content: content || undefined,
+          embed,
+        });
         await updateBotDispatch(messageId, {
-          preview: cleanModText(content, 160),
+          preview: cleanModText(embed?.title || content || embed?.description || 'Edited message', 160),
           editedAt: new Date().toISOString(),
         });
         await appendModAuditEntry({
@@ -3063,8 +3317,8 @@ async function startServer() {
           targetId: messageId,
           targetName: cleanModText(req.body?.channelName, 64) || channelId,
           actorName: getActorName(req),
-          reason: cleanModText(content, 100) || null,
-          detail: 'Edited sent bot message',
+          reason: cleanModText(embed?.title || content, 100) || null,
+          detail: embed ? 'Edited live bot embed/message' : 'Edited sent bot message',
         });
         res.json({ ok: true });
       } catch (err) {
@@ -3433,6 +3687,540 @@ async function startServer() {
       res.json({ ok: true, disconnectedCount });
     },
   );
+
+  app.post(
+    '/api/mod/bot/message/:channelId/:messageId/react',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const channelId = req.params['channelId'] || '';
+      const messageId = req.params['messageId'] || '';
+      const emoji = cleanModText(req.body?.emoji, 32);
+      if (!isValidDiscordSnowflake(channelId) || !isValidDiscordSnowflake(messageId) || !emoji) {
+        res.status(400).json({ error: 'Channel ID, message ID, and emoji are required.' });
+        return;
+      }
+      try {
+        await discordAddMessageReaction(channelId, messageId, emoji);
+        await appendModAuditEntry({
+          action: 'bot_react',
+          targetId: messageId,
+          targetName: cleanModText(req.body?.channelName, 64) || channelId,
+          actorName: getActorName(req),
+          reason: emoji,
+          detail: `Added bot reaction ${emoji}`,
+        });
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to react to message.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/mod/bot/message/:channelId/:messageId/thread',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const channelId = req.params['channelId'] || '';
+      const messageId = req.params['messageId'] || '';
+      const name = cleanModText(req.body?.name, 100);
+      if (!isValidDiscordSnowflake(channelId) || !isValidDiscordSnowflake(messageId) || !name) {
+        res.status(400).json({ error: 'Channel ID, message ID, and thread name are required.' });
+        return;
+      }
+      try {
+        const thread = await discordCreateMessageThread(
+          channelId,
+          messageId,
+          name,
+          'Thread started via admin panel',
+        );
+        await appendModAuditEntry({
+          action: 'thread_create',
+          targetId: thread.id,
+          targetName: thread.name,
+          actorName: getActorName(req),
+          reason: null,
+          detail: `Opened thread from message in #${cleanModText(req.body?.channelName, 64) || channelId}`,
+        });
+        res.json({ ok: true, thread });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to create thread.',
+        });
+      }
+    },
+  );
+
+  app.post('/api/mod/bot/schedule', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const channelId = cleanModText(req.body?.channelId, 32);
+    if (!isValidDiscordSnowflake(channelId)) {
+      res.status(400).json({ error: 'Select a valid Discord text channel.' });
+      return;
+    }
+    const content = cleanMultilineModText(req.body?.content, 2000);
+    const embed = parseEmbedDraftStored(req.body?.embed);
+    if (!content && !embed) {
+      res.status(400).json({ error: 'Enter message text or embed content to schedule.' });
+      return;
+    }
+    const nextRunMs = Date.parse(String(req.body?.nextRunAt ?? ''));
+    if (!Number.isFinite(nextRunMs) || nextRunMs < Date.now() - 60_000) {
+      res.status(400).json({ error: 'Pick a valid future schedule date and time.' });
+      return;
+    }
+    const rawRec = req.body?.recurrence;
+    const recurrence: ScheduledDispatchRecurrence =
+      rawRec === '6h' || rawRec === '12h' || rawRec === '24h' || rawRec === '7d'
+        ? rawRec
+        : 'once';
+    const reactions: string[] = Array.isArray(req.body?.reactions)
+      ? req.body.reactions.map((r: unknown) => cleanModText(r, 32)).filter(Boolean).slice(0, 6)
+      : [];
+    const channels = await discordFetchGuildTextChannels();
+    const chName =
+      channels.find((c) => c.id === channelId)?.name ||
+      cleanModText(req.body?.channelName, 64) ||
+      channelId;
+
+    const actorName = getActorName(req);
+    const entry = await addScheduledDispatch({
+      channelId,
+      channelName: chName,
+      content,
+      embed,
+      reactions,
+      recurrence,
+      nextRunAt: new Date(nextRunMs).toISOString(),
+      createdBy: actorName,
+    });
+
+    await appendModAuditEntry({
+      action: 'bot_schedule',
+      targetId: channelId,
+      targetName: `#${chName}`,
+      actorName,
+      reason: cleanModText(embed?.title || content, 100) || null,
+      detail: `Scheduled bot dispatch (${recurrence})`,
+    });
+
+    res.json({ ok: true, scheduled: entry });
+  });
+
+  app.post(
+    '/api/mod/bot/schedule/:id/run',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const hit = getScheduledDispatches().find((s) => s.id === id);
+      if (!hit) {
+        res.status(404).json({ error: 'Scheduled dispatch not found.' });
+        return;
+      }
+      try {
+        await executeScheduledDispatch(hit, getActorName(req));
+        await appendModAuditEntry({
+          action: 'bot_schedule',
+          targetId: hit.channelId,
+          targetName: `#${hit.channelName}`,
+          actorName: getActorName(req),
+          reason: cleanModText(hit.embed?.title || hit.content, 100) || null,
+          detail: 'Triggered scheduled dispatch immediately',
+        });
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to run scheduled dispatch.',
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/mod/bot/schedule/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const removed = await removeScheduledDispatch(id);
+      if (!removed) {
+        res.status(404).json({ error: 'Scheduled dispatch not found.' });
+        return;
+      }
+      res.json({ ok: true });
+    },
+  );
+
+  app.post('/api/mod/bot/nickname', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const nick = cleanModText(req.body?.nick, 32);
+    try {
+      const updated = await discordSetBotNickname(nick, 'Bot nickname updated via admin panel');
+      await appendModAuditEntry({
+        action: 'bot_nick',
+        targetId: 'bot',
+        targetName: updated || 'Default Bot Name',
+        actorName: getActorName(req),
+        reason: null,
+        detail: updated ? `Bot nickname -> ${updated}` : 'Reset bot server nickname',
+      });
+      res.json({ ok: true, nick: updated });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update bot nickname.',
+      });
+    }
+  });
+
+  app.post('/api/mod/bot/welcome', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const channelId = cleanModText(req.body?.channelId, 32);
+    const enabled = Boolean(req.body?.enabled);
+    if (enabled && !isValidDiscordSnowflake(channelId)) {
+      res.status(400).json({ error: 'Select a valid welcome text channel.' });
+      return;
+    }
+    const channels = await discordFetchGuildTextChannels();
+    const chName = channels.find((c) => c.id === channelId)?.name || '';
+    const autoRoleId = cleanModText(req.body?.autoRoleId, 32);
+    const actorName = getActorName(req);
+
+    const saved = await setWelcomeConfig({
+      enabled,
+      channelId,
+      channelName: chName,
+      title: cleanModText(req.body?.title, 256) || 'Welcome to the Family',
+      message: cleanMultilineModText(req.body?.message, 1500),
+      colorHex:
+        typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+          ? req.body.colorHex.trim()
+          : '#B45309',
+      autoRoleId: isValidDiscordSnowflake(autoRoleId) ? autoRoleId : null,
+      updatedBy: actorName,
+    });
+
+    await appendModAuditEntry({
+      action: 'bot_welcome_config',
+      targetId: saved.channelId || 'welcome',
+      targetName: saved.channelName ? `#${saved.channelName}` : 'Welcome Automation',
+      actorName,
+      reason: null,
+      detail: saved.enabled ? 'Enabled automated welcome & auto-role' : 'Disabled automated welcome',
+    });
+
+    res.json({ ok: true, welcomeConfig: saved });
+  });
+
+  app.post(
+    '/api/mod/bot/welcome/test',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const cfg = getWelcomeConfig();
+      const channelId = cleanModText(req.body?.channelId, 32) || cfg.channelId;
+      if (!isValidDiscordSnowflake(channelId)) {
+        res.status(400).json({ error: 'Select a welcome channel first.' });
+        return;
+      }
+      const roster = await readRoster();
+      const actorName = getActorName(req);
+      const session = (req as express.Request & { adminSession?: ReturnType<typeof getSession> })
+        .adminSession;
+      const mention =
+        session?.user.authMethod === 'discord_oauth' && isValidDiscordSnowflake(session.user.id)
+          ? `<@${session.user.id}>`
+          : `@${actorName}`;
+      const title = cleanModText(req.body?.title, 256) || cfg.title || 'Welcome to the Family';
+      const rawMsg =
+        cleanMultilineModText(req.body?.message, 1500) ||
+        cfg.message ||
+        'Welcome {user} to **{server}**.';
+      const formattedBody = rawMsg
+        .replace(/\{user\}/g, mention)
+        .replace(/\{server\}/g, roster.guildName);
+      const colorHex =
+        typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+          ? req.body.colorHex.trim()
+          : cfg.colorHex;
+      const colorNum = /^#[0-9a-fA-F]{6}$/.test(colorHex)
+        ? Number.parseInt(colorHex.slice(1), 16)
+        : 0xb45309;
+
+      try {
+        const sent = await discordSendChannelMessage(channelId, {
+          embed: {
+            title,
+            description: formattedBody,
+            color: colorNum,
+            footerText: `${roster.guildName} · Welcome Test`,
+            timestamp: true,
+          },
+        });
+        res.json({ ok: true, messageId: sent.id });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to send test welcome.',
+        });
+      }
+    },
+  );
+
+  app.post('/api/mod/channel', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const name = cleanModText(req.body?.name, 80);
+    const type = req.body?.type === 2 ? 2 : 0;
+    const topic = cleanModText(req.body?.topic, 1024);
+    const slowmode = Number.isFinite(Number(req.body?.rateLimitPerUser))
+      ? Number(req.body.rateLimitPerUser)
+      : 0;
+    if (!name) {
+      res.status(400).json({ error: 'Channel name is required.' });
+      return;
+    }
+    try {
+      const ch = await discordCreateGuildChannel(name, type, {
+        topic: topic || undefined,
+        rateLimitPerUser: slowmode,
+        reason: 'Created via admin panel',
+      });
+      await appendModAuditEntry({
+        action: 'channel_create',
+        targetId: ch.id,
+        targetName: type === 2 ? ch.name : `#${ch.name}`,
+        actorName: getActorName(req),
+        reason: topic || null,
+        detail: `Created ${type === 2 ? 'voice' : 'text'} channel`,
+      });
+      res.json({ ok: true, channel: ch });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to create channel.',
+      });
+    }
+  });
+
+  app.delete(
+    '/api/mod/channel/:channelId',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const channelId = req.params['channelId'] || '';
+      if (!isValidDiscordSnowflake(channelId)) {
+        res.status(400).json({ error: 'Invalid Discord channel ID.' });
+        return;
+      }
+      const chName = cleanModText(req.body?.channelName, 64) || channelId;
+      try {
+        await discordDeleteChannel(channelId, 'Deleted via admin panel');
+        await appendModAuditEntry({
+          action: 'channel_delete',
+          targetId: channelId,
+          targetName: `#${chName}`,
+          actorName: getActorName(req),
+          reason: null,
+          detail: 'Deleted Discord channel',
+        });
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to delete channel.',
+        });
+      }
+    },
+  );
+
+  app.post('/api/mod/role', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const name = cleanModText(req.body?.name, 64);
+    const colorHex =
+      typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+        ? req.body.colorHex.trim()
+        : '#171717';
+    const hoist = Boolean(req.body?.hoist);
+    const mentionable = Boolean(req.body?.mentionable);
+    if (!name) {
+      res.status(400).json({ error: 'Role name is required.' });
+      return;
+    }
+    try {
+      const role = await discordCreateGuildRole(
+        name,
+        colorHex,
+        hoist,
+        mentionable,
+        'Created via admin panel',
+      );
+      await appendModAuditEntry({
+        action: 'role_create',
+        targetId: role.id,
+        targetName: role.name,
+        actorName: getActorName(req),
+        reason: null,
+        detail: `Created role (${colorHex})`,
+      });
+      res.json({ ok: true, role });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to create role.',
+      });
+    }
+  });
+
+  app.patch('/api/mod/role/:roleId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const roleId = req.params['roleId'] || '';
+    if (!isValidDiscordSnowflake(roleId)) {
+      res.status(400).json({ error: 'Invalid Discord role ID.' });
+      return;
+    }
+    const name = req.body?.name !== undefined ? cleanModText(req.body.name, 64) : undefined;
+    const colorHex =
+      typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+        ? req.body.colorHex.trim()
+        : undefined;
+    if (name !== undefined && !name) {
+      res.status(400).json({ error: 'Role name cannot be empty.' });
+      return;
+    }
+    try {
+      const role = await discordUpdateGuildRole(
+        roleId,
+        { name, colorHex },
+        'Updated via admin panel',
+      );
+      await appendModAuditEntry({
+        action: 'role_update',
+        targetId: role.id,
+        targetName: role.name,
+        actorName: getActorName(req),
+        reason: null,
+        detail: `Updated role${colorHex ? ` (${colorHex})` : ''}`,
+      });
+      res.json({ ok: true, role });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update role.',
+      });
+    }
+  });
+
+  app.delete('/api/mod/role/:roleId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const roleId = req.params['roleId'] || '';
+    if (!isValidDiscordSnowflake(roleId)) {
+      res.status(400).json({ error: 'Invalid Discord role ID.' });
+      return;
+    }
+    const roleName = cleanModText(req.body?.roleName, 64) || roleId;
+    try {
+      await discordDeleteGuildRole(roleId, 'Deleted via admin panel');
+      await appendModAuditEntry({
+        action: 'role_delete',
+        targetId: roleId,
+        targetName: roleName,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Deleted Discord role',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to delete role.',
+      });
+    }
+  });
+
+  app.delete('/api/mod/invite/:code', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const code = req.params['code'] || '';
+    if (!/^[a-zA-Z0-9-]{2,32}$/.test(code)) {
+      res.status(400).json({ error: 'Invalid Discord invite code.' });
+      return;
+    }
+    try {
+      await discordDeleteInvite(code, 'Revoked via admin panel');
+      await appendModAuditEntry({
+        action: 'invite_revoke',
+        targetId: code,
+        targetName: `discord.gg/${code}`,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Revoked active server invite',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to revoke invite.',
+      });
+    }
+  });
+
+  app.post('/api/mod/event', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const name = cleanModText(req.body?.name, 100);
+    const description = cleanMultilineModText(req.body?.description, 1000);
+    const scheduledStartTime = String(req.body?.scheduledStartTime ?? '');
+    const scheduledEndTime = req.body?.scheduledEndTime ? String(req.body.scheduledEndTime) : undefined;
+    const channelId = cleanModText(req.body?.channelId, 32);
+    const location = cleanModText(req.body?.location, 100);
+    try {
+      const ev = await discordCreateScheduledEvent({
+        name,
+        description,
+        scheduledStartTime,
+        scheduledEndTime,
+        channelId: isValidDiscordSnowflake(channelId) ? channelId : null,
+        location: location || null,
+        reason: 'Scheduled via admin panel',
+      });
+      await appendModAuditEntry({
+        action: 'event_create',
+        targetId: ev.id,
+        targetName: ev.name,
+        actorName: getActorName(req),
+        reason: null,
+        detail: `Scheduled server event for ${ev.scheduledStartTime.slice(0, 16)}`,
+      });
+      res.json({ ok: true, event: ev });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to create scheduled event.',
+      });
+    }
+  });
+
+  app.delete('/api/mod/event/:eventId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const eventId = req.params['eventId'] || '';
+    if (!isValidDiscordSnowflake(eventId)) {
+      res.status(400).json({ error: 'Invalid Discord event ID.' });
+      return;
+    }
+    const eventName = cleanModText(req.body?.eventName, 100) || eventId;
+    try {
+      await discordDeleteScheduledEvent(eventId, 'Cancelled via admin panel');
+      await appendModAuditEntry({
+        action: 'event_delete',
+        targetId: eventId,
+        targetName: eventName,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Cancelled Discord scheduled event',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to cancel scheduled event.',
+      });
+    }
+  });
+
+  app.get('/api/mod/discord-audit-log', requireAdminSession, async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const entries = await discordFetchNativeAuditLogs(30);
+      res.json({ ok: true, entries });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to load Discord audit log.',
+      });
+    }
+  });
 
   app.get('/api/discord/status', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');

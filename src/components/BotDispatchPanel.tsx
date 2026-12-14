@@ -1,21 +1,31 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   BarChart3,
+  Bot,
+  CalendarClock,
   Edit3,
   LayoutTemplate,
+  MessageSquarePlus,
   Pin,
   PinOff,
+  Play,
   Plus,
+  Radio,
   Send,
   Sparkles,
   Trash2,
+  UserPlus,
 } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type {
   BotDispatchEntry,
   BotEmbedTemplate,
+  BotWelcomeConfig,
   DiscordEmbedDraft,
+  DiscordGuildRole,
   DiscordTextChannel,
+  ScheduledDispatchEntry,
+  ScheduledDispatchRecurrence,
 } from '../types/roster';
 import { soundEngine } from '../utils/soundEngine';
 import { PhysicalButton, triggerHaptic } from './PhysicalControl';
@@ -24,9 +34,13 @@ type DispatchComposeMode = 'message' | 'embed' | 'poll';
 
 interface BotDispatchPanelProps {
   lang: Language;
+  botNickname: string | null;
   textChannels: DiscordTextChannel[];
+  roles: DiscordGuildRole[];
   dispatches: BotDispatchEntry[];
   templates: BotEmbedTemplate[];
+  scheduledDispatches: ScheduledDispatchEntry[];
+  welcomeConfig: BotWelcomeConfig;
   busyAction: string | null;
   executeModRequest: (
     actionKey: string,
@@ -37,6 +51,14 @@ interface BotDispatchPanelProps {
     heavySound?: boolean,
     shouldRefreshRoster?: boolean,
   ) => Promise<boolean>;
+}
+
+const QUICK_REACTIONS = ['✅', '🔥', '👑', '❤️', '👍', '⚡'] as const;
+
+function defaultScheduleInputValue(): string {
+  const d = new Date(Date.now() + 60 * 60_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 const DEFAULT_EMBED: DiscordEmbedDraft = {
@@ -85,18 +107,31 @@ function formatDispatchTime(iso: string, lang: Language): string {
 
 export function BotDispatchPanel({
   lang,
+  botNickname,
   textChannels,
+  roles,
   dispatches,
   templates,
+  scheduledDispatches,
+  welcomeConfig,
   busyAction,
   executeModRequest,
 }: BotDispatchPanelProps) {
   const copy = getCopy(lang);
+  const [botNickInput, setBotNickInput] = useState(botNickname ?? '');
   const [channelId, setChannelId] = useState<string>('');
+  const [broadcastMode, setBroadcastMode] = useState(false);
+  const [broadcastChannelIds, setBroadcastChannelIds] = useState<string[]>([]);
   const [mode, setMode] = useState<DispatchComposeMode>('embed');
   const [content, setContent] = useState('');
   const [replyToId, setReplyToId] = useState('');
   const [suppressMentions, setSuppressMentions] = useState(false);
+  const [seedReactions, setSeedReactions] = useState<string[]>([]);
+  const [customReactionInput, setCustomReactionInput] = useState('');
+
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleWhen, setScheduleWhen] = useState<string>(() => defaultScheduleInputValue());
+  const [scheduleRecurrence, setScheduleRecurrence] = useState<ScheduledDispatchRecurrence>('once');
 
   const [embed, setEmbed] = useState<DiscordEmbedDraft>(() => ({ ...DEFAULT_EMBED }));
   const [pollQuestion, setPollQuestion] = useState('');
@@ -107,6 +142,29 @@ export function BotDispatchPanel({
   const [templateName, setTemplateName] = useState('');
   const [editingDispatchId, setEditingDispatchId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState('');
+  const [threadDispatchId, setThreadDispatchId] = useState<string | null>(null);
+  const [threadNameInput, setThreadNameInput] = useState('');
+
+  // Automated Welcome & Auto-Role state
+  const [welcomeEnabled, setWelcomeEnabled] = useState(welcomeConfig.enabled);
+  const [welcomeChannelId, setWelcomeChannelId] = useState(welcomeConfig.channelId);
+  const [welcomeAutoRoleId, setWelcomeAutoRoleId] = useState(welcomeConfig.autoRoleId ?? '');
+  const [welcomeTitle, setWelcomeTitle] = useState(welcomeConfig.title);
+  const [welcomeMessage, setWelcomeMessage] = useState(welcomeConfig.message);
+  const [welcomeColorHex, setWelcomeColorHex] = useState(welcomeConfig.colorHex);
+
+  useEffect(() => {
+    setBotNickInput(botNickname ?? '');
+  }, [botNickname]);
+
+  useEffect(() => {
+    setWelcomeEnabled(welcomeConfig.enabled);
+    setWelcomeChannelId(welcomeConfig.channelId || textChannels[0]?.id || '');
+    setWelcomeAutoRoleId(welcomeConfig.autoRoleId ?? '');
+    setWelcomeTitle(welcomeConfig.title);
+    setWelcomeMessage(welcomeConfig.message);
+    setWelcomeColorHex(welcomeConfig.colorHex);
+  }, [textChannels, welcomeConfig]);
 
   useEffect(() => {
     if (!channelId && textChannels.length > 0) {
@@ -226,24 +284,60 @@ export function BotDispatchPanel({
     embed.fields.some((f) => f.name.trim() && f.value.trim());
 
   const cleanPollAnswers = pollAnswers.map((a) => a.trim()).filter(Boolean);
+  const activeChannelTargets = broadcastMode ? broadcastChannelIds : channelId ? [channelId] : [];
   const canSend =
-    Boolean(channelId) &&
+    activeChannelTargets.length > 0 &&
     (mode === 'message'
       ? Boolean(content.trim())
       : mode === 'embed'
         ? Boolean(content.trim() || hasEmbedContent)
-        : Boolean(pollQuestion.trim() && cleanPollAnswers.length >= 2));
+        : Boolean(!scheduleEnabled && pollQuestion.trim() && cleanPollAnswers.length >= 2));
+
+  const toggleReactionSeed = (emoji: string) => {
+    soundEngine.playTapDetent();
+    setSeedReactions((prev) =>
+      prev.includes(emoji) ? prev.filter((e) => e !== emoji) : [...prev, emoji].slice(0, 6),
+    );
+  };
 
   const handleDispatchSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canSend) return;
 
+    if (scheduleEnabled && mode !== 'poll') {
+      const targetCh = activeChannelTargets[0];
+      const ok = await executeModRequest(
+        'bot-schedule',
+        '/api/mod/bot/schedule',
+        'POST',
+        {
+          channelId: targetCh,
+          channelName: textChannels.find((c) => c.id === targetCh)?.name,
+          content: content.trim(),
+          embed: mode === 'embed' && hasEmbedContent ? embed : null,
+          reactions: seedReactions,
+          nextRunAt: new Date(scheduleWhen).toISOString(),
+          recurrence: scheduleRecurrence,
+        },
+        `${copy.modDispatchScheduleSubmitBtn} — OK`,
+        false,
+        false,
+      );
+      if (ok) {
+        setContent('');
+        setSeedReactions([]);
+      }
+      return;
+    }
+
     const payload: Record<string, unknown> = {
-      channelId,
+      channelId: activeChannelTargets[0],
+      channelIds: broadcastMode ? activeChannelTargets : undefined,
       channelName: selectedChannel?.name,
       content: content.trim() || undefined,
-      replyToMessageId: replyToId.trim() || undefined,
+      replyToMessageId: !broadcastMode ? replyToId.trim() || undefined : undefined,
       suppressMentions,
+      reactions: seedReactions,
     };
 
     if (mode === 'embed' && hasEmbedContent) {
@@ -275,7 +369,58 @@ export function BotDispatchPanel({
       } else {
         setContent('');
         setReplyToId('');
+        setSeedReactions([]);
       }
+    }
+  };
+
+  const handleBotNicknameSave = async (e: FormEvent) => {
+    e.preventDefault();
+    await executeModRequest(
+      'bot-nick',
+      '/api/mod/bot/nickname',
+      'POST',
+      { nick: botNickInput.trim() },
+      `${copy.modBotNickSaveBtn} — OK`,
+      false,
+      false,
+    );
+  };
+
+  const handleSaveWelcomeConfig = async (e: FormEvent) => {
+    e.preventDefault();
+    await executeModRequest(
+      'bot-welcome-save',
+      '/api/mod/bot/welcome',
+      'POST',
+      {
+        enabled: welcomeEnabled,
+        channelId: welcomeChannelId,
+        autoRoleId: welcomeAutoRoleId || null,
+        title: welcomeTitle.trim(),
+        message: welcomeMessage.trim(),
+        colorHex: welcomeColorHex,
+      },
+      `${copy.modWelcomeSaveBtn} — OK`,
+      false,
+      false,
+    );
+  };
+
+  const handleCreateThreadForDispatch = async (item: BotDispatchEntry) => {
+    if (!threadNameInput.trim()) return;
+    const ok = await executeModRequest(
+      `thread-${item.messageId}`,
+      `/api/mod/bot/message/${item.channelId}/${item.messageId}/thread`,
+      'POST',
+      { name: threadNameInput.trim(), channelName: item.channelName },
+      `${copy.modDispatchCreateThreadBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setThreadDispatchId(null);
+      setThreadNameInput('');
     }
   };
 
@@ -319,6 +464,39 @@ export function BotDispatchPanel({
 
   return (
     <div className="mt-5 space-y-6">
+      {/* Bot Server Identity Strip */}
+      <form
+        onSubmit={(e) => void handleBotNicknameSave(e)}
+        className="flex flex-col gap-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+          <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{copy.modBotIdentityHeading}</span>
+          {botNickname && (
+            <span className="font-normal text-neutral-500 normal-case dark:text-neutral-400">
+              · {botNickname}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            maxLength={32}
+            value={botNickInput}
+            onChange={(e) => setBotNickInput(e.target.value)}
+            placeholder={copy.modBotNickPlaceholder}
+            className="min-h-[34px] min-w-[180px] rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+          />
+          <button
+            type="submit"
+            disabled={busyAction !== null}
+            className="btn-keycap-primary min-h-[34px] cursor-pointer px-3 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+          >
+            {copy.modBotNickSaveBtn}
+          </button>
+        </div>
+      </form>
+
       <div className="rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
         <div className="flex flex-col gap-3 border-b border-neutral-200 pb-4 dark:border-neutral-800 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -435,43 +613,150 @@ export function BotDispatchPanel({
         <div className="mt-4 grid gap-6 lg:grid-cols-12">
           {/* Left 7 cols: Composer Form */}
           <form onSubmit={(e) => void handleDispatchSubmit(e)} className="space-y-3.5 lg:col-span-7">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1">
-                <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
-                  {copy.modDispatchChannelLabel}
-                </span>
-                <select
-                  value={channelId}
-                  onChange={(e) => setChannelId(e.target.value)}
-                  className="min-h-[38px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white dark:focus:border-white"
-                >
-                  {textChannels.length === 0 ? (
-                    <option value="">{copy.modSlowmodeEmpty}</option>
-                  ) : (
-                    textChannels.map((ch) => (
-                      <option key={ch.id} value={ch.id}>
-                        #{ch.name}
-                        {ch.locked ? ` (${copy.modChannelLockedStatus})` : ''}
-                      </option>
-                    ))
-                  )}
-                </select>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10px] tracking-wider text-neutral-700 uppercase dark:text-neutral-300">
+                <input
+                  type="checkbox"
+                  checked={broadcastMode}
+                  onChange={(e) => {
+                    soundEngine.playTapDetent();
+                    setBroadcastMode(e.target.checked);
+                    if (e.target.checked && broadcastChannelIds.length === 0 && channelId) {
+                      setBroadcastChannelIds([channelId]);
+                    }
+                  }}
+                  className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+                />
+                <Radio className="h-3 w-3" aria-hidden="true" />
+                <span>{copy.modDispatchBroadcastToggle}</span>
               </label>
 
-              <label className="block space-y-1">
-                <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
-                  Reply ID
-                </span>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={replyToId}
-                  onChange={(e) => setReplyToId(e.target.value)}
-                  placeholder={copy.modDispatchReplyPlaceholder}
-                  className="min-h-[38px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
-                />
-              </label>
+              {mode !== 'poll' && (
+                <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10px] tracking-wider text-neutral-700 uppercase dark:text-neutral-300">
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={(e) => {
+                      soundEngine.playTapDetent();
+                      setScheduleEnabled(e.target.checked);
+                    }}
+                    className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+                  />
+                  <CalendarClock className="h-3 w-3" aria-hidden="true" />
+                  <span>{copy.modDispatchScheduleToggle}</span>
+                </label>
+              )}
             </div>
+
+            {broadcastMode ? (
+              <div className="space-y-1.5 rounded-[2px] border border-neutral-200 p-2.5 dark:border-neutral-800">
+                <div className="flex items-center justify-between font-mono text-[9.5px] text-neutral-600 uppercase dark:text-neutral-400">
+                  <span>{copy.modDispatchChannelLabel}</span>
+                  <span className="tabular-nums">
+                    {copy.modDispatchBroadcastCount(broadcastChannelIds.length)}
+                  </span>
+                </div>
+                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pt-1">
+                  {textChannels.map((ch) => {
+                    const selected = broadcastChannelIds.includes(ch.id);
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playTapDetent();
+                          setBroadcastChannelIds((prev) =>
+                            prev.includes(ch.id)
+                              ? prev.filter((id) => id !== ch.id)
+                              : prev.length < 8
+                                ? [...prev, ch.id]
+                                : prev,
+                          );
+                        }}
+                        className={`cursor-pointer px-2.5 py-1 font-mono text-[10px] whitespace-nowrap ${
+                          selected ? 'btn-keycap-active' : 'btn-keycap'
+                        }`}
+                      >
+                        #{ch.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                    {copy.modDispatchChannelLabel}
+                  </span>
+                  <select
+                    value={channelId}
+                    onChange={(e) => setChannelId(e.target.value)}
+                    className="min-h-[38px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white dark:focus:border-white"
+                  >
+                    {textChannels.length === 0 ? (
+                      <option value="">{copy.modSlowmodeEmpty}</option>
+                    ) : (
+                      textChannels.map((ch) => (
+                        <option key={ch.id} value={ch.id}>
+                          #{ch.name}
+                          {ch.locked ? ` (${copy.modChannelLockedStatus})` : ''}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+
+                <label className="block space-y-1">
+                  <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                    Reply ID
+                  </span>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={replyToId}
+                    onChange={(e) => setReplyToId(e.target.value)}
+                    placeholder={copy.modDispatchReplyPlaceholder}
+                    className="min-h-[38px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                  />
+                </label>
+              </div>
+            )}
+
+            {scheduleEnabled && mode !== 'poll' && (
+              <div className="grid gap-3 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                    {copy.modDispatchScheduleWhenLabel}
+                  </span>
+                  <input
+                    type="datetime-local"
+                    dir="ltr"
+                    value={scheduleWhen}
+                    onChange={(e) => setScheduleWhen(e.target.value)}
+                    className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                    {copy.modDispatchScheduleRepeatLabel}
+                  </span>
+                  <select
+                    value={scheduleRecurrence}
+                    onChange={(e) =>
+                      setScheduleRecurrence(e.target.value as ScheduledDispatchRecurrence)
+                    }
+                    className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                  >
+                    <option value="once">{copy.modDispatchRecurrenceOnce}</option>
+                    <option value="6h">{copy.modDispatchRecurrence6h}</option>
+                    <option value="12h">{copy.modDispatchRecurrence12h}</option>
+                    <option value="24h">{copy.modDispatchRecurrence24h}</option>
+                    <option value="7d">{copy.modDispatchRecurrence7d}</option>
+                  </select>
+                </label>
+              </div>
+            )}
 
             {mode !== 'poll' && (
               <label className="block space-y-1">
@@ -776,6 +1061,62 @@ export function BotDispatchPanel({
               </div>
             )}
 
+            {mode !== 'poll' && (
+              <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+                <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                  {copy.modDispatchReactionsLabel}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {QUICK_REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => toggleReactionSeed(emoji)}
+                      className={`cursor-pointer px-2.5 py-1 text-xs ${
+                        seedReactions.includes(emoji) ? 'btn-keycap-active' : 'btn-keycap'
+                      }`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                  {seedReactions
+                    .filter((e) => !QUICK_REACTIONS.includes(e as (typeof QUICK_REACTIONS)[number]))
+                    .map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => toggleReactionSeed(emoji)}
+                        className="btn-keycap-active cursor-pointer px-2.5 py-1 text-xs"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={customReactionInput}
+                    onChange={(e) => setCustomReactionInput(e.target.value)}
+                    placeholder={copy.modDispatchCustomReactionPlaceholder}
+                    className="w-28 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={!customReactionInput.trim()}
+                    onClick={() => {
+                      const val = customReactionInput.trim();
+                      if (val) {
+                        toggleReactionSeed(val);
+                        setCustomReactionInput('');
+                      }
+                    }}
+                    className="btn-keycap cursor-pointer px-2.5 py-1 font-mono text-[9.5px] uppercase"
+                  >
+                    {copy.modDispatchAddReactionBtn}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
               <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10.5px] text-neutral-700 dark:text-neutral-300">
                 <input
@@ -792,12 +1133,18 @@ export function BotDispatchPanel({
                 disabled={busyAction !== null || !canSend}
                 className="btn-keycap-primary min-h-[38px] cursor-pointer gap-1.5 px-4 py-2 font-mono text-[10.5px] font-medium tracking-wider whitespace-nowrap uppercase"
               >
-                {mode === 'poll' ? (
+                {scheduleEnabled && mode !== 'poll' ? (
+                  <CalendarClock className="relative z-10 h-3.5 w-3.5" />
+                ) : mode === 'poll' ? (
                   <BarChart3 className="relative z-10 h-3.5 w-3.5" />
                 ) : (
                   <Send className="relative z-10 h-3.5 w-3.5" />
                 )}
-                <span className="relative z-10">{copy.modDispatchSendBtn}</span>
+                <span className="relative z-10">
+                  {scheduleEnabled && mode !== 'poll'
+                    ? copy.modDispatchScheduleSubmitBtn
+                    : copy.modDispatchSendBtn}
+                </span>
               </PhysicalButton>
             </div>
           </form>
@@ -966,7 +1313,94 @@ export function BotDispatchPanel({
         </div>
       </div>
 
-      {/* Sent Dispatches History with Live Edit / Pin / Delete */}
+      {/* Scheduled & Repeating Bot Queue */}
+      <div>
+        <h3 className="mb-3 flex items-center gap-2 font-mono text-[10.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+          <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{copy.modDispatchScheduledHeading}</span>
+        </h3>
+        {scheduledDispatches.length > 0 ? (
+          <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {scheduledDispatches.map((job) => (
+              <li
+                key={job.id}
+                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="font-mono text-[10.5px] uppercase text-neutral-950 dark:text-white">
+                    <span className="font-semibold">#{job.channelName}</span>
+                    <span aria-hidden="true"> · </span>
+                    <span>
+                      {job.recurrence === 'once'
+                        ? copy.modDispatchRecurrenceOnce
+                        : job.recurrence === '6h'
+                          ? copy.modDispatchRecurrence6h
+                          : job.recurrence === '12h'
+                            ? copy.modDispatchRecurrence12h
+                            : job.recurrence === '24h'
+                              ? copy.modDispatchRecurrence24h
+                              : copy.modDispatchRecurrence7d}
+                    </span>
+                    <span aria-hidden="true"> · </span>
+                    <span className="tabular-nums text-neutral-500 dark:text-neutral-400">
+                      {formatDispatchTime(job.nextRunAt, lang)}
+                    </span>
+                  </p>
+                  <p dir="auto" className="mt-0.5 truncate text-xs text-neutral-800 dark:text-neutral-200">
+                    {job.embed?.title || job.content || job.embed?.description}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `run-sched-${job.id}`,
+                        `/api/mod/bot/schedule/${encodeURIComponent(job.id)}/run`,
+                        'POST',
+                        {},
+                        `${copy.modDispatchRunNowBtn} — OK`,
+                        false,
+                        false,
+                      )
+                    }
+                    className="btn-keycap-primary cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                  >
+                    <Play className="h-3 w-3" />
+                    <span>{copy.modDispatchRunNowBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `del-sched-${job.id}`,
+                        `/api/mod/bot/schedule/${encodeURIComponent(job.id)}`,
+                        'DELETE',
+                        {},
+                        `${copy.modDispatchDeleteBtn} — OK`,
+                        false,
+                        false,
+                      )
+                    }
+                    className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>{copy.modDispatchDeleteBtn}</span>
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-[3px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+            {copy.modDispatchScheduledEmpty}
+          </p>
+        )}
+      </div>
+
+      {/* Sent Dispatches History with Live Edit / React / Thread / Pin / Delete */}
       <div>
         <h3 className="mb-3 font-mono text-[10.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
           {copy.modDispatchHistoryHeading}
@@ -975,6 +1409,7 @@ export function BotDispatchPanel({
           <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
             {dispatches.map((item) => {
               const isEditing = editingDispatchId === item.messageId;
+              const isCreatingThread = threadDispatchId === item.messageId;
               const isDm = item.mode === 'dm';
               return (
                 <li key={item.id} className="space-y-2 px-4 py-3">
@@ -996,11 +1431,55 @@ export function BotDispatchPanel({
                       </p>
                       <p className="mt-0.5 font-mono text-[9.5px] text-neutral-500 tabular-nums dark:text-neutral-400">
                         {item.sentBy} · {formatDispatchTime(item.sentAt, lang)}
-                        {item.editedAt ? ` · Edited` : ''}
+                        {item.editedAt ? ' · Edited' : ''}
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap gap-1.5">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {!isDm && (
+                        <>
+                          {(['✅', '🔥', '❤️'] as const).map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                void executeModRequest(
+                                  `react-${item.messageId}-${emoji}`,
+                                  `/api/mod/bot/message/${item.channelId}/${item.messageId}/react`,
+                                  'POST',
+                                  { emoji, channelName: item.channelName },
+                                  `${emoji} — OK`,
+                                  false,
+                                  false,
+                                )
+                              }
+                              className="btn-keycap cursor-pointer px-2 py-1 text-xs"
+                              aria-label={`React ${emoji}`}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => {
+                              soundEngine.playTapDetent();
+                              if (isCreatingThread) {
+                                setThreadDispatchId(null);
+                                setThreadNameInput('');
+                              } else {
+                                setThreadDispatchId(item.messageId);
+                                setThreadNameInput(item.embedTitle || item.preview.slice(0, 60));
+                              }
+                            }}
+                            className="btn-keycap cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                          >
+                            <MessageSquarePlus className="h-3 w-3" />
+                            <span>{copy.modDispatchStartThreadBtn}</span>
+                          </button>
+                        </>
+                      )}
                       {!isDm && item.mode !== 'poll' && (
                         <button
                           type="button"
@@ -1066,6 +1545,27 @@ export function BotDispatchPanel({
                     </div>
                   </div>
 
+                  {isCreatingThread && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={threadNameInput}
+                        onChange={(e) => setThreadNameInput(e.target.value)}
+                        placeholder={copy.modDispatchThreadPlaceholder}
+                        className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyAction !== null || !threadNameInput.trim()}
+                        onClick={() => void handleCreateThreadForDispatch(item)}
+                        className="btn-keycap-primary cursor-pointer px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                      >
+                        {copy.modDispatchCreateThreadBtn}
+                      </button>
+                    </div>
+                  )}
+
                   {isEditing && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       <input
@@ -1095,6 +1595,134 @@ export function BotDispatchPanel({
           </p>
         )}
       </div>
+
+      {/* Automated Welcome & Auto-Role Bot Configuration */}
+      <form
+        onSubmit={(e) => void handleSaveWelcomeConfig(e)}
+        className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.modWelcomeHeading}</span>
+            </h3>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              {copy.modWelcomeSubheading}
+            </p>
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10.5px] text-neutral-800 dark:text-neutral-200">
+            <input
+              type="checkbox"
+              checked={welcomeEnabled}
+              onChange={(e) => setWelcomeEnabled(e.target.checked)}
+              className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+            />
+            <span>{copy.modWelcomeEnableLabel}</span>
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1">
+            <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+              {copy.modWelcomeChannelLabel}
+            </span>
+            <select
+              value={welcomeChannelId}
+              onChange={(e) => setWelcomeChannelId(e.target.value)}
+              className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            >
+              {textChannels.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  #{ch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="block font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+              {copy.modWelcomeAutoRoleLabel}
+            </span>
+            <select
+              value={welcomeAutoRoleId}
+              onChange={(e) => setWelcomeAutoRoleId(e.target.value)}
+              className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            >
+              <option value="">{copy.modWelcomeNoAutoRole}</option>
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <input
+            type="text"
+            maxLength={256}
+            value={welcomeTitle}
+            onChange={(e) => setWelcomeTitle(e.target.value)}
+            placeholder={copy.modWelcomeTitlePlaceholder}
+            className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs font-medium text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-2"
+          />
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+              {copy.modDispatchEmbedColorLabel}:
+            </span>
+            <input
+              type="color"
+              value={welcomeColorHex}
+              onChange={(e) => setWelcomeColorHex(e.target.value)}
+              className="h-7 w-10 cursor-pointer border border-neutral-300 bg-transparent p-0 dark:border-neutral-700"
+            />
+          </div>
+        </div>
+
+        <textarea
+          rows={2}
+          maxLength={1500}
+          value={welcomeMessage}
+          onChange={(e) => setWelcomeMessage(e.target.value)}
+          placeholder={copy.modWelcomeMessagePlaceholder}
+          className="w-full resize-y rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+        />
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            disabled={busyAction !== null || !welcomeChannelId}
+            onClick={() =>
+              void executeModRequest(
+                'bot-welcome-test',
+                '/api/mod/bot/welcome/test',
+                'POST',
+                {
+                  channelId: welcomeChannelId,
+                  title: welcomeTitle.trim(),
+                  message: welcomeMessage.trim(),
+                  colorHex: welcomeColorHex,
+                },
+                `${copy.modWelcomeTestBtn} — OK`,
+                false,
+                false,
+              )
+            }
+            className="btn-keycap min-h-[36px] cursor-pointer px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+          >
+            {copy.modWelcomeTestBtn}
+          </button>
+          <PhysicalButton
+            type="submit"
+            disabled={busyAction !== null}
+            className="btn-keycap-primary min-h-[36px] cursor-pointer px-4 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+          >
+            <span className="relative z-10">{copy.modWelcomeSaveBtn}</span>
+          </PhysicalButton>
+        </div>
+      </form>
     </div>
   );
 }

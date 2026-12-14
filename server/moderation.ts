@@ -52,6 +52,20 @@ export type ModAuditAction =
   | 'channel_lock'
   | 'channel_topic'
   | 'invite_create'
+  | 'invite_revoke'
+  | 'channel_create'
+  | 'channel_delete'
+  | 'role_create'
+  | 'role_update'
+  | 'role_delete'
+  | 'event_create'
+  | 'event_delete'
+  | 'bot_broadcast'
+  | 'bot_schedule'
+  | 'bot_react'
+  | 'thread_create'
+  | 'bot_nick'
+  | 'bot_welcome_config'
   | 'vc_room_disconnect';
 
 export interface ModAuditEntry {
@@ -238,6 +252,86 @@ interface BotTemplatesStore {
   entries: BotEmbedTemplate[];
 }
 
+export type ScheduledDispatchRecurrence = 'once' | '6h' | '12h' | '24h' | '7d';
+
+export interface BotEmbedDraftStored {
+  title: string;
+  description: string;
+  url: string;
+  colorHex: string;
+  authorName: string;
+  footerText: string;
+  thumbnailUrl: string;
+  imageUrl: string;
+  timestamp: boolean;
+  fields: DiscordEmbedFieldPayload[];
+}
+
+export interface ScheduledDispatchEntry {
+  id: string;
+  channelId: string;
+  channelName: string;
+  content: string;
+  embed: BotEmbedDraftStored | null;
+  reactions: string[];
+  recurrence: ScheduledDispatchRecurrence;
+  nextRunAt: string;
+  createdBy: string;
+  createdAt: string;
+  lastSentAt: string | null;
+}
+
+export interface BotWelcomeConfig {
+  enabled: boolean;
+  channelId: string;
+  channelName: string;
+  title: string;
+  message: string;
+  colorHex: string;
+  autoRoleId: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface DiscordInviteItem {
+  code: string;
+  url: string;
+  channelId: string;
+  channelName: string;
+  inviterName: string;
+  uses: number;
+  maxUses: number | null;
+  expiresAt: string | null;
+}
+
+export interface DiscordScheduledEventItem {
+  id: string;
+  name: string;
+  description: string | null;
+  scheduledStartTime: string;
+  scheduledEndTime: string | null;
+  status: number;
+  entityType: number;
+  channelId: string | null;
+  location: string | null;
+  userCount: number | null;
+}
+
+export interface DiscordNativeAuditItem {
+  id: string;
+  actionType: number;
+  actionLabel: string;
+  actorName: string;
+  targetId: string | null;
+  reason: string | null;
+  createdAt: string | null;
+}
+
+interface ScheduledDispatchesStore {
+  updatedAt: string | null;
+  entries: ScheduledDispatchEntry[];
+}
+
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const BLACKLIST_FILE = path.resolve(DATA_DIR, 'blacklist.json');
 const AUDIT_FILE = path.resolve(DATA_DIR, 'mod-audit.json');
@@ -248,6 +342,8 @@ const ANNOUNCEMENT_FILE = path.resolve(DATA_DIR, 'announcement.json');
 const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 const BOT_DISPATCHES_FILE = path.resolve(DATA_DIR, 'bot-dispatches.json');
 const BOT_TEMPLATES_FILE = path.resolve(DATA_DIR, 'bot-templates.json');
+const SCHEDULED_DISPATCHES_FILE = path.resolve(DATA_DIR, 'scheduled-dispatches.json');
+const BOT_WELCOME_FILE = path.resolve(DATA_DIR, 'bot-welcome.json');
 
 const ADMINISTRATOR_BIT = 0x8n;
 const SEND_MESSAGES_BIT = 0x800n;
@@ -256,6 +352,7 @@ const MAX_WARNING_ENTRIES = 500;
 const MAX_STAFF_NOTES = 500;
 const MAX_BOT_DISPATCHES = 60;
 const MAX_BOT_TEMPLATES = 30;
+const MAX_SCHEDULED_DISPATCHES = 40;
 
 let blacklistStore: BlacklistStore = { guildId: null, updatedAt: null, entries: [] };
 let modAuditStore: ModAuditStore = { updatedAt: null, entries: [] };
@@ -264,6 +361,18 @@ let staffNotesStore: StaffNotesStore = { updatedAt: null, entries: [] };
 let customRulesStore: CustomRulesStore = { updatedAt: null, rules: null };
 let botDispatchesStore: BotDispatchesStore = { updatedAt: null, entries: [] };
 let botTemplatesStore: BotTemplatesStore = { updatedAt: null, entries: [] };
+let scheduledDispatchesStore: ScheduledDispatchesStore = { updatedAt: null, entries: [] };
+let botWelcomeStore: BotWelcomeConfig = {
+  enabled: false,
+  channelId: '',
+  channelName: '',
+  title: 'Welcome to the Family',
+  message: 'Welcome {user} to **{server}**. Review the Family Code and enjoy your stay.',
+  colorHex: '#B45309',
+  autoRoleId: null,
+  updatedAt: null,
+  updatedBy: null,
+};
 let announcementStore: ServerAnnouncement | null = null;
 let adminAuthStore: AdminAuthStore | null = null;
 let cachedOwnerId: { guildId: string; ownerId: string | null; fetchedAt: number } = {
@@ -437,6 +546,50 @@ export async function loadModerationStores(): Promise<void> {
   } catch {
     // No prior bot templates
   }
+
+  try {
+    const raw = await fs.readFile(SCHEDULED_DISPATCHES_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as ScheduledDispatchesStore;
+    if (parsed && Array.isArray(parsed.entries)) {
+      scheduledDispatchesStore = {
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+        entries: parsed.entries
+          .filter((s) => s && typeof s.id === 'string' && isValidDiscordSnowflake(s.channelId))
+          .slice(0, MAX_SCHEDULED_DISPATCHES),
+      };
+    }
+  } catch {
+    // No prior scheduled dispatches
+  }
+
+  try {
+    const raw = await fs.readFile(BOT_WELCOME_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<BotWelcomeConfig>;
+    if (parsed && typeof parsed === 'object') {
+      botWelcomeStore = {
+        enabled: Boolean(parsed.enabled),
+        channelId: typeof parsed.channelId === 'string' ? parsed.channelId : '',
+        channelName: typeof parsed.channelName === 'string' ? parsed.channelName : '',
+        title: typeof parsed.title === 'string' ? parsed.title : 'Welcome to the Family',
+        message:
+          typeof parsed.message === 'string'
+            ? parsed.message
+            : 'Welcome {user} to **{server}**. Review the Family Code and enjoy your stay.',
+        colorHex:
+          typeof parsed.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.colorHex)
+            ? parsed.colorHex
+            : '#B45309',
+        autoRoleId:
+          typeof parsed.autoRoleId === 'string' && isValidDiscordSnowflake(parsed.autoRoleId)
+            ? parsed.autoRoleId
+            : null,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+        updatedBy: typeof parsed.updatedBy === 'string' ? parsed.updatedBy : null,
+      };
+    }
+  } catch {
+    // No prior bot welcome config
+  }
 }
 
 export function getBotDispatches(): BotDispatchEntry[] {
@@ -506,6 +659,88 @@ export async function removeBotTemplate(templateId: string): Promise<boolean> {
   botTemplatesStore.updatedAt = new Date().toISOString();
   await writeAtomicJson(BOT_TEMPLATES_FILE, 'bot-templates', botTemplatesStore);
   return true;
+}
+
+export function getScheduledDispatches(): ScheduledDispatchEntry[] {
+  return scheduledDispatchesStore.entries;
+}
+
+export async function addScheduledDispatch(
+  entry: Omit<ScheduledDispatchEntry, 'id' | 'createdAt' | 'lastSentAt'>,
+): Promise<ScheduledDispatchEntry> {
+  const full: ScheduledDispatchEntry = {
+    ...entry,
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    lastSentAt: null,
+  };
+  scheduledDispatchesStore.entries = [full, ...scheduledDispatchesStore.entries]
+    .sort((a, b) => Date.parse(a.nextRunAt) - Date.parse(b.nextRunAt))
+    .slice(0, MAX_SCHEDULED_DISPATCHES);
+  scheduledDispatchesStore.updatedAt = full.createdAt;
+  await writeAtomicJson(SCHEDULED_DISPATCHES_FILE, 'scheduled-dispatches', scheduledDispatchesStore);
+  return full;
+}
+
+const RECURRENCE_MS: Record<Exclude<ScheduledDispatchRecurrence, 'once'>, number> = {
+  '6h': 6 * 3_600_000,
+  '12h': 12 * 3_600_000,
+  '24h': 24 * 3_600_000,
+  '7d': 7 * 24 * 3_600_000,
+};
+
+export async function completeScheduledDispatchRun(id: string): Promise<void> {
+  const idx = scheduledDispatchesStore.entries.findIndex((s) => s.id === id);
+  if (idx < 0) return;
+  const item = scheduledDispatchesStore.entries[idx];
+  const nowIso = new Date().toISOString();
+  if (item.recurrence === 'once') {
+    scheduledDispatchesStore.entries.splice(idx, 1);
+  } else {
+    const step = RECURRENCE_MS[item.recurrence];
+    let nextMs = Date.parse(item.nextRunAt);
+    if (!Number.isFinite(nextMs) || nextMs <= Date.now()) {
+      nextMs = Date.now() + step;
+    } else {
+      nextMs += step;
+    }
+    item.lastSentAt = nowIso;
+    item.nextRunAt = new Date(nextMs).toISOString();
+  }
+  scheduledDispatchesStore.updatedAt = nowIso;
+  await writeAtomicJson(SCHEDULED_DISPATCHES_FILE, 'scheduled-dispatches', scheduledDispatchesStore);
+}
+
+export async function removeScheduledDispatch(id: string): Promise<boolean> {
+  const idx = scheduledDispatchesStore.entries.findIndex((s) => s.id === id);
+  if (idx < 0) return false;
+  scheduledDispatchesStore.entries.splice(idx, 1);
+  scheduledDispatchesStore.updatedAt = new Date().toISOString();
+  await writeAtomicJson(SCHEDULED_DISPATCHES_FILE, 'scheduled-dispatches', scheduledDispatchesStore);
+  return true;
+}
+
+export function getWelcomeConfig(): BotWelcomeConfig {
+  return botWelcomeStore;
+}
+
+export async function setWelcomeConfig(
+  next: Omit<BotWelcomeConfig, 'updatedAt'>,
+): Promise<BotWelcomeConfig> {
+  botWelcomeStore = {
+    enabled: Boolean(next.enabled),
+    channelId: isValidDiscordSnowflake(next.channelId) ? next.channelId : '',
+    channelName: cleanModText(next.channelName, 64),
+    title: cleanModText(next.title, 256) || 'Welcome to the Family',
+    message: cleanMultilineModText(next.message, 1500),
+    colorHex: /^#[0-9a-fA-F]{6}$/.test(next.colorHex) ? next.colorHex : '#B45309',
+    autoRoleId:
+      next.autoRoleId && isValidDiscordSnowflake(next.autoRoleId) ? next.autoRoleId : null,
+    updatedAt: new Date().toISOString(),
+    updatedBy: next.updatedBy ? cleanModText(next.updatedBy, 64) : null,
+  };
+  await writeAtomicJson(BOT_WELCOME_FILE, 'bot-welcome', botWelcomeStore);
+  return botWelcomeStore;
 }
 
 export function getStaffNotes(): StaffNoteEntry[] {
@@ -1575,4 +1810,507 @@ export async function discordFetchGuildBans(): Promise<{
       error: err instanceof Error ? err.message : 'Failed to fetch Discord bans',
     };
   }
+}
+
+export async function discordAddMessageReaction(
+  channelId: string,
+  messageId: string,
+  emoji: string,
+): Promise<void> {
+  if (!isValidDiscordSnowflake(channelId) || !isValidDiscordSnowflake(messageId)) {
+    throw new Error('Valid Discord channel and message IDs are required.');
+  }
+  const cleanEmoji = emoji.trim().slice(0, 64);
+  if (!cleanEmoji) throw new Error('Emoji is required.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(
+    `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(cleanEmoji)}/@me`,
+    {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to add reaction'));
+  }
+}
+
+export async function discordCreateMessageThread(
+  channelId: string,
+  messageId: string,
+  name: string,
+  reason?: string,
+): Promise<{ id: string; name: string }> {
+  if (!isValidDiscordSnowflake(channelId) || !isValidDiscordSnowflake(messageId)) {
+    throw new Error('Valid Discord channel and message IDs are required.');
+  }
+  const cleanName = cleanModText(name, 100);
+  if (!cleanName) throw new Error('Thread name is required.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(
+    `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}/threads`,
+    {
+      method: 'POST',
+      headers: buildDiscordHeaders(cfg.token, reason),
+      body: JSON.stringify({
+        name: cleanName,
+        auto_archive_duration: 1440,
+      }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to create thread'));
+  }
+  const data = (await res.json()) as { id: string; name: string };
+  return { id: data.id, name: data.name || cleanName };
+}
+
+export async function discordFetchBotNickname(): Promise<string | null> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/members/@me`, {
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { nick?: string | null; user?: { username?: string } };
+    return cleanModText(data.nick || data.user?.username || '', 32) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function discordSetBotNickname(nick: string, reason?: string): Promise<string | null> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+  const cleaned = cleanModText(nick, 32);
+  const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/members/@me`, {
+    method: 'PATCH',
+    headers: buildDiscordHeaders(cfg.token, reason),
+    body: JSON.stringify({ nick: cleaned || null }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to update bot server nickname'));
+  }
+  return cleaned || null;
+}
+
+export async function discordCreateGuildChannel(
+  name: string,
+  type: 0 | 2,
+  options: { topic?: string; rateLimitPerUser?: number; reason?: string } = {},
+): Promise<{ id: string; name: string; type: number }> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+  const cleanName = cleanModText(name, 80).toLowerCase().replace(/\s+/g, '-').slice(0, 80);
+  if (!cleanName) throw new Error('Channel name is required.');
+
+  const body: Record<string, unknown> = {
+    name: cleanName,
+    type,
+  };
+  if (type === 0 && options.topic) {
+    body['topic'] = cleanModText(options.topic, 1024);
+  }
+  if (type === 0 && typeof options.rateLimitPerUser === 'number') {
+    body['rate_limit_per_user'] = Math.max(0, Math.min(21_600, Math.round(options.rateLimitPerUser)));
+  }
+
+  const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/channels`, {
+    method: 'POST',
+    headers: buildDiscordHeaders(cfg.token, options.reason),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to create channel'));
+  }
+  const ch = (await res.json()) as { id: string; name: string; type: number };
+  return { id: ch.id, name: ch.name, type: ch.type };
+}
+
+export async function discordDeleteChannel(channelId: string, reason?: string): Promise<void> {
+  if (!isValidDiscordSnowflake(channelId)) throw new Error('Invalid Discord channel ID.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
+    method: 'DELETE',
+    headers: buildDiscordHeaders(cfg.token, reason),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to delete channel'));
+  }
+}
+
+export async function discordCreateGuildRole(
+  name: string,
+  colorHex: string,
+  hoist: boolean,
+  mentionable: boolean,
+  reason?: string,
+): Promise<DiscordGuildRole> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+  const cleanName = cleanModText(name, 64);
+  if (!cleanName) throw new Error('Role name is required.');
+  const color = /^#[0-9a-fA-F]{6}$/.test(colorHex.trim())
+    ? Number.parseInt(colorHex.trim().slice(1), 16)
+    : 0;
+
+  const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/roles`, {
+    method: 'POST',
+    headers: buildDiscordHeaders(cfg.token, reason),
+    body: JSON.stringify({
+      name: cleanName,
+      color,
+      hoist: Boolean(hoist),
+      mentionable: Boolean(mentionable),
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to create role'));
+  }
+  const role = (await res.json()) as { id: string; name: string; position: number; color: number };
+  return {
+    id: role.id,
+    name: role.name,
+    position: role.position ?? 0,
+    color: role.color ?? 0,
+  };
+}
+
+export async function discordUpdateGuildRole(
+  roleId: string,
+  patch: { name?: string; colorHex?: string },
+  reason?: string,
+): Promise<DiscordGuildRole> {
+  if (!isValidDiscordSnowflake(roleId)) throw new Error('Invalid Discord role ID.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const body: Record<string, unknown> = {};
+  if (patch.name !== undefined) {
+    const cleanName = cleanModText(patch.name, 64);
+    if (!cleanName) throw new Error('Role name cannot be empty.');
+    body['name'] = cleanName;
+  }
+  if (patch.colorHex && /^#[0-9a-fA-F]{6}$/.test(patch.colorHex.trim())) {
+    body['color'] = Number.parseInt(patch.colorHex.trim().slice(1), 16);
+  }
+
+  const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/roles/${roleId}`, {
+    method: 'PATCH',
+    headers: buildDiscordHeaders(cfg.token, reason),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to update role'));
+  }
+  const role = (await res.json()) as { id: string; name: string; position: number; color: number };
+  return {
+    id: role.id,
+    name: role.name,
+    position: role.position ?? 0,
+    color: role.color ?? 0,
+  };
+}
+
+export async function discordDeleteGuildRole(roleId: string, reason?: string): Promise<void> {
+  if (!isValidDiscordSnowflake(roleId)) throw new Error('Invalid Discord role ID.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/roles/${roleId}`, {
+    method: 'DELETE',
+    headers: buildDiscordHeaders(cfg.token, reason),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to delete role'));
+  }
+}
+
+export async function discordFetchGuildInvites(): Promise<DiscordInviteItem[]> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) return [];
+  try {
+    const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/invites`, {
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    });
+    if (!res.ok) return [];
+    const raw = (await res.json()) as Array<{
+      code: string;
+      uses?: number;
+      max_uses?: number;
+      expires_at?: string | null;
+      channel?: { id?: string; name?: string };
+      inviter?: { username?: string; global_name?: string | null };
+    }>;
+    return raw
+      .filter((i) => typeof i.code === 'string' && /^[a-zA-Z0-9-]+$/.test(i.code))
+      .slice(0, 30)
+      .map((i) => ({
+        code: i.code,
+        url: `https://discord.gg/${i.code}`,
+        channelId: i.channel?.id || '',
+        channelName: cleanModText(i.channel?.name || 'channel', 64),
+        inviterName:
+          cleanModText(i.inviter?.global_name || i.inviter?.username || 'System', 64),
+        uses: typeof i.uses === 'number' ? i.uses : 0,
+        maxUses: typeof i.max_uses === 'number' && i.max_uses > 0 ? i.max_uses : null,
+        expiresAt: i.expires_at ?? null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function discordDeleteInvite(code: string, reason?: string): Promise<void> {
+  if (!/^[a-zA-Z0-9-]{2,32}$/.test(code)) throw new Error('Invalid Discord invite code.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(`https://discord.com/api/v10/invites/${encodeURIComponent(code)}`, {
+    method: 'DELETE',
+    headers: buildDiscordHeaders(cfg.token, reason),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to revoke invite'));
+  }
+}
+
+export async function discordFetchScheduledEvents(): Promise<DiscordScheduledEventItem[]> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) return [];
+  try {
+    const res = await fetch(
+      `https://discord.com/api/v10/guilds/${cfg.guildId}/scheduled-events?with_user_count=true`,
+      {
+        headers: {
+          Authorization: `Bot ${cfg.token}`,
+          'User-Agent': 'MafiaRegistry/1.0',
+        },
+      },
+    );
+    if (!res.ok) return [];
+    const raw = (await res.json()) as Array<{
+      id: string;
+      name: string;
+      description?: string | null;
+      scheduled_start_time: string;
+      scheduled_end_time?: string | null;
+      status: number;
+      entity_type: number;
+      channel_id?: string | null;
+      entity_metadata?: { location?: string | null } | null;
+      user_count?: number | null;
+    }>;
+    return raw.map((ev) => ({
+      id: ev.id,
+      name: cleanModText(ev.name, 100),
+      description: ev.description ? cleanModText(ev.description, 400) : null,
+      scheduledStartTime: ev.scheduled_start_time,
+      scheduledEndTime: ev.scheduled_end_time ?? null,
+      status: ev.status,
+      entityType: ev.entity_type,
+      channelId: ev.channel_id ?? null,
+      location: ev.entity_metadata?.location ? cleanModText(ev.entity_metadata.location, 100) : null,
+      userCount: typeof ev.user_count === 'number' ? ev.user_count : null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function discordCreateScheduledEvent(payload: {
+  name: string;
+  description?: string;
+  scheduledStartTime: string;
+  scheduledEndTime?: string;
+  channelId?: string | null;
+  location?: string | null;
+  reason?: string;
+}): Promise<DiscordScheduledEventItem> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+  const name = cleanModText(payload.name, 100);
+  if (!name) throw new Error('Event title is required.');
+
+  const startMs = Date.parse(payload.scheduledStartTime);
+  if (!Number.isFinite(startMs) || startMs <= Date.now() - 60_000) {
+    throw new Error('Event start time must be a valid future date and time.');
+  }
+
+  const isVoice = Boolean(payload.channelId && isValidDiscordSnowflake(payload.channelId));
+  const body: Record<string, unknown> = {
+    name,
+    description: cleanMultilineModText(payload.description || '', 1000) || undefined,
+    scheduled_start_time: new Date(startMs).toISOString(),
+    privacy_level: 2, // Guild Only
+  };
+
+  if (isVoice) {
+    body['entity_type'] = 2; // Voice
+    body['channel_id'] = payload.channelId;
+  } else {
+    const endMs = payload.scheduledEndTime
+      ? Date.parse(payload.scheduledEndTime)
+      : startMs + 2 * 3_600_000;
+    body['entity_type'] = 3; // External
+    body['scheduled_end_time'] = new Date(
+      Number.isFinite(endMs) && endMs > startMs ? endMs : startMs + 2 * 3_600_000,
+    ).toISOString();
+    body['entity_metadata'] = {
+      location: cleanModText(payload.location, 100) || 'MafiaRegistry Hall',
+    };
+  }
+
+  const res = await fetch(`https://discord.com/api/v10/guilds/${cfg.guildId}/scheduled-events`, {
+    method: 'POST',
+    headers: buildDiscordHeaders(cfg.token, payload.reason),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to create scheduled server event'));
+  }
+  const ev = (await res.json()) as {
+    id: string;
+    name: string;
+    description?: string | null;
+    scheduled_start_time: string;
+    scheduled_end_time?: string | null;
+    status: number;
+    entity_type: number;
+    channel_id?: string | null;
+    entity_metadata?: { location?: string | null } | null;
+    user_count?: number | null;
+  };
+  return {
+    id: ev.id,
+    name: ev.name,
+    description: ev.description ?? null,
+    scheduledStartTime: ev.scheduled_start_time,
+    scheduledEndTime: ev.scheduled_end_time ?? null,
+    status: ev.status,
+    entityType: ev.entity_type,
+    channelId: ev.channel_id ?? null,
+    location: ev.entity_metadata?.location ?? null,
+    userCount: ev.user_count ?? null,
+  };
+}
+
+export async function discordDeleteScheduledEvent(eventId: string, reason?: string): Promise<void> {
+  if (!isValidDiscordSnowflake(eventId)) throw new Error('Invalid Discord event ID.');
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+
+  const res = await fetch(
+    `https://discord.com/api/v10/guilds/${cfg.guildId}/scheduled-events/${eventId}`,
+    {
+      method: 'DELETE',
+      headers: buildDiscordHeaders(cfg.token, reason),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Failed to cancel scheduled event'));
+  }
+}
+
+const DISCORD_AUDIT_LABELS: Record<number, string> = {
+  1: 'Guild Updated',
+  10: 'Channel Created',
+  11: 'Channel Updated',
+  12: 'Channel Deleted',
+  13: 'Permission Overwrite Created',
+  14: 'Permission Overwrite Updated',
+  15: 'Permission Overwrite Deleted',
+  20: 'Member Kicked',
+  21: 'Members Pruned',
+  22: 'Member Banned',
+  23: 'Member Unbanned',
+  24: 'Member Updated',
+  25: 'Member Roles Updated',
+  26: 'Member Voice Moved',
+  27: 'Member Voice Disconnected',
+  28: 'Bot Added',
+  30: 'Role Created',
+  31: 'Role Updated',
+  32: 'Role Deleted',
+  40: 'Invite Created',
+  42: 'Invite Deleted',
+  72: 'Message Deleted',
+  73: 'Bulk Messages Deleted',
+  74: 'Message Pinned',
+  75: 'Message Unpinned',
+  100: 'Event Created',
+  101: 'Event Updated',
+  102: 'Event Deleted',
+  110: 'Thread Created',
+  112: 'Thread Deleted',
+};
+
+export async function discordFetchNativeAuditLogs(limit = 30): Promise<DiscordNativeAuditItem[]> {
+  const cfg = getDiscordBotConfig();
+  if (!cfg) throw new Error('DISCORD_BOT_TOKEN and DISCORD_GUILD_ID are not configured.');
+  const clamped = Math.max(5, Math.min(50, Math.round(limit)));
+  const res = await fetch(
+    `https://discord.com/api/v10/guilds/${cfg.guildId}/audit-logs?limit=${clamped}`,
+    {
+      headers: {
+        Authorization: `Bot ${cfg.token}`,
+        'User-Agent': 'MafiaRegistry/1.0',
+      },
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseDiscordError(res, 'Unable to read Discord audit log'));
+  }
+  const data = (await res.json()) as {
+    audit_log_entries?: Array<{
+      id: string;
+      action_type: number;
+      user_id?: string | null;
+      target_id?: string | null;
+      reason?: string | null;
+    }>;
+    users?: Array<{ id: string; username?: string; global_name?: string | null }>;
+  };
+
+  const userMap = new Map<string, string>();
+  for (const u of data.users ?? []) {
+    userMap.set(u.id, cleanModText(u.global_name || u.username || u.id, 64));
+  }
+
+  return (data.audit_log_entries ?? []).map((entry) => {
+    let createdAt: string | null = null;
+    if (isValidDiscordSnowflake(entry.id)) {
+      try {
+        const ms = Number((BigInt(entry.id) >> 22n) + 1420070400000n);
+        if (Number.isFinite(ms)) createdAt = new Date(ms).toISOString();
+      } catch {
+        createdAt = null;
+      }
+    }
+    return {
+      id: entry.id,
+      actionType: entry.action_type,
+      actionLabel: DISCORD_AUDIT_LABELS[entry.action_type] || `Action #${entry.action_type}`,
+      actorName: (entry.user_id && userMap.get(entry.user_id)) || entry.user_id || 'System',
+      targetId: entry.target_id ?? null,
+      reason: entry.reason ? cleanModText(entry.reason, 200) : null,
+      createdAt,
+    };
+  });
 }

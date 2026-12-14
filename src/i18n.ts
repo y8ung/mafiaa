@@ -521,6 +521,76 @@ interface CopyBundle {
   modInviteMaxAgeLabel: string;
   modRoomDisconnectAll: string;
   modAuditFilterBot: string;
+  // Expanded Admin & Bot Controls
+  modBotIdentityHeading: string;
+  modBotNickPlaceholder: string;
+  modBotNickSaveBtn: string;
+  modDispatchBroadcastToggle: string;
+  modDispatchBroadcastCount: (count: number) => string;
+  modDispatchReactionsLabel: string;
+  modDispatchCustomReactionPlaceholder: string;
+  modDispatchAddReactionBtn: string;
+  modDispatchScheduleToggle: string;
+  modDispatchScheduleWhenLabel: string;
+  modDispatchScheduleRepeatLabel: string;
+  modDispatchScheduleSubmitBtn: string;
+  modDispatchScheduledHeading: string;
+  modDispatchScheduledEmpty: string;
+  modDispatchRunNowBtn: string;
+  modDispatchRecurrenceOnce: string;
+  modDispatchRecurrence6h: string;
+  modDispatchRecurrence12h: string;
+  modDispatchRecurrence24h: string;
+  modDispatchRecurrence7d: string;
+  modDispatchStartThreadBtn: string;
+  modDispatchThreadPlaceholder: string;
+  modDispatchCreateThreadBtn: string;
+  modDispatchLoadToComposerBtn: string;
+  modDispatchUpdateLiveBtn: string;
+  modWelcomeHeading: string;
+  modWelcomeSubheading: string;
+  modWelcomeEnableLabel: string;
+  modWelcomeChannelLabel: string;
+  modWelcomeAutoRoleLabel: string;
+  modWelcomeNoAutoRole: string;
+  modWelcomeTitlePlaceholder: string;
+  modWelcomeMessagePlaceholder: string;
+  modWelcomeSaveBtn: string;
+  modWelcomeTestBtn: string;
+  modCreateChannelHeading: string;
+  modCreateChannelNamePlaceholder: string;
+  modCreateChannelTextType: string;
+  modCreateChannelVoiceType: string;
+  modCreateChannelBtn: string;
+  modChannelDeleteBtn: string;
+  modRoleStudioHeading: string;
+  modRoleStudioSubheading: string;
+  modRoleCreateNamePlaceholder: string;
+  modRoleHoistLabel: string;
+  modRoleMentionableLabel: string;
+  modRoleCreateBtn: string;
+  modRoleSaveBtn: string;
+  modRoleDeleteBtn: string;
+  modEventsHeading: string;
+  modEventsSubheading: string;
+  modEventNamePlaceholder: string;
+  modEventDescPlaceholder: string;
+  modEventStartLabel: string;
+  modEventVoiceType: string;
+  modEventExternalType: string;
+  modEventLocationPlaceholder: string;
+  modEventCreateBtn: string;
+  modEventEmpty: string;
+  modInvitesActiveHeading: string;
+  modInvitesEmpty: string;
+  modInviteRevokeBtn: string;
+  modAuditSourcePanel: string;
+  modAuditSourceDiscord: string;
+  modAuditDiscordLoadBtn: string;
+  modBatchRoleLabel: string;
+  modBatchRoleAddBtn: string;
+  modBatchRoleRemoveBtn: string;
+  modCopyMentionBtn: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -1119,6 +1189,76 @@ const COPY: Record<Language, CopyBundle> = {
     modInviteMaxAgeLabel: 'Expires',
     modRoomDisconnectAll: 'Disconnect All',
     modAuditFilterBot: 'Bot & Channels',
+    modBotIdentityHeading: 'Bot Server Identity',
+    modBotNickPlaceholder: 'Bot display nickname…',
+    modBotNickSaveBtn: 'Update Nickname',
+    modDispatchBroadcastToggle: 'Multi-Channel Broadcast',
+    modDispatchBroadcastCount: (count) => `${count} channels selected`,
+    modDispatchReactionsLabel: 'Auto-Seed Emoji Reactions',
+    modDispatchCustomReactionPlaceholder: 'Custom emoji…',
+    modDispatchAddReactionBtn: 'React',
+    modDispatchScheduleToggle: 'Schedule / Repeat',
+    modDispatchScheduleWhenLabel: 'Send At',
+    modDispatchScheduleRepeatLabel: 'Repeat',
+    modDispatchScheduleSubmitBtn: 'Queue Scheduled Dispatch',
+    modDispatchScheduledHeading: 'Scheduled & Repeating Queue',
+    modDispatchScheduledEmpty: 'No scheduled bot dispatches queued.',
+    modDispatchRunNowBtn: 'Run Now',
+    modDispatchRecurrenceOnce: 'One-Time',
+    modDispatchRecurrence6h: 'Every 6 Hours',
+    modDispatchRecurrence12h: 'Every 12 Hours',
+    modDispatchRecurrence24h: 'Daily (24h)',
+    modDispatchRecurrence7d: 'Weekly (7d)',
+    modDispatchStartThreadBtn: 'Thread',
+    modDispatchThreadPlaceholder: 'Discussion thread title…',
+    modDispatchCreateThreadBtn: 'Open Thread',
+    modDispatchLoadToComposerBtn: 'Edit Target',
+    modDispatchUpdateLiveBtn: 'Update Live Message',
+    modWelcomeHeading: 'Automated Welcome & Auto-Role Bot',
+    modWelcomeSubheading:
+      'Automatically greet new guild arrivals with a styled embed and assign an entry rank. Supports {user} and {server}.',
+    modWelcomeEnableLabel: 'Enable automated greeting on member join',
+    modWelcomeChannelLabel: 'Welcome Channel',
+    modWelcomeAutoRoleLabel: 'Auto-Assign Role',
+    modWelcomeNoAutoRole: 'None (greeting only)',
+    modWelcomeTitlePlaceholder: 'Welcome embed title…',
+    modWelcomeMessagePlaceholder: 'Welcome {user} to **{server}**…',
+    modWelcomeSaveBtn: 'Save Automation',
+    modWelcomeTestBtn: 'Send Test Welcome',
+    modCreateChannelHeading: 'Create Discord Channel',
+    modCreateChannelNamePlaceholder: 'new-channel-name',
+    modCreateChannelTextType: 'Text Channel',
+    modCreateChannelVoiceType: 'Voice Room',
+    modCreateChannelBtn: 'Create Channel',
+    modChannelDeleteBtn: 'Delete',
+    modRoleStudioHeading: 'Discord Role Studio',
+    modRoleStudioSubheading: 'Create new guild roles, adjust rank colors and names, or remove unused roles.',
+    modRoleCreateNamePlaceholder: 'New role title…',
+    modRoleHoistLabel: 'Display separately',
+    modRoleMentionableLabel: 'Mentionable',
+    modRoleCreateBtn: 'Create Role',
+    modRoleSaveBtn: 'Save',
+    modRoleDeleteBtn: 'Delete',
+    modEventsHeading: 'Discord Server Events',
+    modEventsSubheading: 'Schedule official Discord guild events directly in voice halls or external venues.',
+    modEventNamePlaceholder: 'Event title…',
+    modEventDescPlaceholder: 'Optional event briefing…',
+    modEventStartLabel: 'Start Date & Time',
+    modEventVoiceType: 'Voice Room Event',
+    modEventExternalType: 'External Venue Event',
+    modEventLocationPlaceholder: 'Venue or link…',
+    modEventCreateBtn: 'Schedule Event',
+    modEventEmpty: 'No upcoming Discord server events scheduled.',
+    modInvitesActiveHeading: 'Active Server Invites',
+    modInvitesEmpty: 'No active Discord invites found.',
+    modInviteRevokeBtn: 'Revoke',
+    modAuditSourcePanel: 'Panel Ledger',
+    modAuditSourceDiscord: 'Discord Server Log',
+    modAuditDiscordLoadBtn: 'Fetch Server Log',
+    modBatchRoleLabel: 'Batch Role Update',
+    modBatchRoleAddBtn: 'Assign Role',
+    modBatchRoleRemoveBtn: 'Remove Role',
+    modCopyMentionBtn: 'Copy Mention',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -1713,6 +1853,76 @@ const COPY: Record<Language, CopyBundle> = {
     modInviteMaxAgeLabel: 'ينتهي بعد',
     modRoomDisconnectAll: 'إخراج الكل',
     modAuditFilterBot: 'البوت والقنوات',
+    modBotIdentityHeading: 'هوية البوت في السيرفر',
+    modBotNickPlaceholder: 'الاسم المستعار للبوت…',
+    modBotNickSaveBtn: 'تحديث الاسم',
+    modDispatchBroadcastToggle: 'بث لعدة قنوات معاً',
+    modDispatchBroadcastCount: (count) => `تم تحديد ${count} قنوات`,
+    modDispatchReactionsLabel: 'إضافة تفاعلات تلقائية (إيموجي)',
+    modDispatchCustomReactionPlaceholder: 'إيموجي مخصص…',
+    modDispatchAddReactionBtn: 'تفاعل',
+    modDispatchScheduleToggle: 'جدولة أو تكرار تلقائي',
+    modDispatchScheduleWhenLabel: 'موعد الإرسال',
+    modDispatchScheduleRepeatLabel: 'التكرار',
+    modDispatchScheduleSubmitBtn: 'جدولة الإرسال',
+    modDispatchScheduledHeading: 'قائمة الرسائل المجدولة والمتكررة',
+    modDispatchScheduledEmpty: 'لا توجد رسائل مجدولة حالياً.',
+    modDispatchRunNowBtn: 'إرسال الآن',
+    modDispatchRecurrenceOnce: 'مرة واحدة',
+    modDispatchRecurrence6h: 'كل 6 ساعات',
+    modDispatchRecurrence12h: 'كل 12 ساعة',
+    modDispatchRecurrence24h: 'يومياً (24 ساعة)',
+    modDispatchRecurrence7d: 'أسبوعياً',
+    modDispatchStartThreadBtn: 'ثريد',
+    modDispatchThreadPlaceholder: 'عنوان الثريد النقاشي…',
+    modDispatchCreateThreadBtn: 'فتح ثريد',
+    modDispatchLoadToComposerBtn: 'تعديل بالمحرر',
+    modDispatchUpdateLiveBtn: 'تحديث الرسالة المنشورة',
+    modWelcomeHeading: 'الترحيب التلقائي والرتبة المبدئية',
+    modWelcomeSubheading:
+      'يرسل البوت إيمبد ترحيبي تلقائياً للأعضاء الجدد مع منح رتبة افتراضية. يدعم {user} و {server}.',
+    modWelcomeEnableLabel: 'تفعيل الترحيب التلقائي عند انضمام الأعضاء',
+    modWelcomeChannelLabel: 'قناة الترحيب',
+    modWelcomeAutoRoleLabel: 'رتبة تلقائية عند الانضمام',
+    modWelcomeNoAutoRole: 'بدون رتبة (ترحيب فقط)',
+    modWelcomeTitlePlaceholder: 'عنوان رسالة الترحيب…',
+    modWelcomeMessagePlaceholder: 'مرحباً {user} في **{server}**…',
+    modWelcomeSaveBtn: 'حفظ الإعدادات',
+    modWelcomeTestBtn: 'إرسال ترحيب تجريبي',
+    modCreateChannelHeading: 'إنشاء قناة ديسكورد جديدة',
+    modCreateChannelNamePlaceholder: 'اسم-القناة-الجديدة',
+    modCreateChannelTextType: 'قناة نصية',
+    modCreateChannelVoiceType: 'روم صوتي',
+    modCreateChannelBtn: 'إنشاء القناة',
+    modChannelDeleteBtn: 'حذف',
+    modRoleStudioHeading: 'استوديو إدارة الرتب',
+    modRoleStudioSubheading: 'أنشئ رتباً جديدة أو عدّل الأسماء والألوان أو احذف الرتب غير المستخدمة.',
+    modRoleCreateNamePlaceholder: 'اسم الرتبة الجديدة…',
+    modRoleHoistLabel: 'عرض منفصل في القائمة',
+    modRoleMentionableLabel: 'قابل للمنشن',
+    modRoleCreateBtn: 'إنشاء الرتبة',
+    modRoleSaveBtn: 'حفظ',
+    modRoleDeleteBtn: 'حذف',
+    modEventsHeading: 'فعاليات السيرفر المجدولة',
+    modEventsSubheading: 'أنشئ فعاليات ديسكورد رسمية داخل الرومات الصوتية أو خارجها.',
+    modEventNamePlaceholder: 'عنوان الفعالية…',
+    modEventDescPlaceholder: 'وصف مختصر للفعالية…',
+    modEventStartLabel: 'وقت وتاريخ البدء',
+    modEventVoiceType: 'فعالية روم صوتي',
+    modEventExternalType: 'فعالية خارجية',
+    modEventLocationPlaceholder: 'المكان أو الرابط…',
+    modEventCreateBtn: 'جدولة الفعالية',
+    modEventEmpty: 'لا توجد فعاليات سيرفر قادمة حالياً.',
+    modInvitesActiveHeading: 'روابط الدعوة النشطة حالياً',
+    modInvitesEmpty: 'لا توجد روابط دعوة نشطة.',
+    modInviteRevokeBtn: 'إلغاء الرابط',
+    modAuditSourcePanel: 'سجل اللوحة',
+    modAuditSourceDiscord: 'سجل سيرفر ديسكورد',
+    modAuditDiscordLoadBtn: 'تحديث سجل السيرفر',
+    modBatchRoleLabel: 'تحديث رتبة جماعي',
+    modBatchRoleAddBtn: 'منح الرتبة',
+    modBatchRoleRemoveBtn: 'سحب الرتبة',
+    modCopyMentionBtn: 'نسخ المنشن',
   },
 };
 

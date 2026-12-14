@@ -240,6 +240,68 @@ export interface DiscordBanItem {
   reason: string | null;
 }
 
+export type ScheduledDispatchRecurrence = 'once' | '6h' | '12h' | '24h' | '7d';
+
+export interface ScheduledDispatchEntry {
+  id: string;
+  channelId: string;
+  channelName: string;
+  content: string;
+  embed: DiscordEmbedDraft | null;
+  reactions: string[];
+  recurrence: ScheduledDispatchRecurrence;
+  nextRunAt: string;
+  createdBy: string;
+  createdAt: string;
+  lastSentAt: string | null;
+}
+
+export interface BotWelcomeConfig {
+  enabled: boolean;
+  channelId: string;
+  channelName: string;
+  title: string;
+  message: string;
+  colorHex: string;
+  autoRoleId: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface DiscordInviteItem {
+  code: string;
+  url: string;
+  channelId: string;
+  channelName: string;
+  inviterName: string;
+  uses: number;
+  maxUses: number | null;
+  expiresAt: string | null;
+}
+
+export interface DiscordScheduledEventItem {
+  id: string;
+  name: string;
+  description: string | null;
+  scheduledStartTime: string;
+  scheduledEndTime: string | null;
+  status: number;
+  entityType: number;
+  channelId: string | null;
+  location: string | null;
+  userCount: number | null;
+}
+
+export interface DiscordNativeAuditItem {
+  id: string;
+  actionType: number;
+  actionLabel: string;
+  actorName: string;
+  targetId: string | null;
+  reason: string | null;
+  createdAt: string | null;
+}
+
 export type ModAuditAction =
   | 'mute'
   | 'unmute'
@@ -270,7 +332,15 @@ export type ModAuditAction =
   | 'channel_lock'
   | 'channel_topic'
   | 'channel_purge'
+  | 'channel_create'
+  | 'channel_delete'
+  | 'role_create'
+  | 'role_update'
+  | 'role_delete'
   | 'invite_create'
+  | 'invite_revoke'
+  | 'event_create'
+  | 'event_delete'
   | 'rules_update'
   | 'staff_note_add'
   | 'staff_note_remove'
@@ -278,6 +348,12 @@ export type ModAuditAction =
   | 'bot_embed'
   | 'bot_poll'
   | 'bot_dm'
+  | 'bot_broadcast'
+  | 'bot_schedule'
+  | 'bot_react'
+  | 'thread_create'
+  | 'bot_nick'
+  | 'bot_welcome_config'
   | 'message_edit'
   | 'message_delete'
   | 'message_pin';
@@ -295,6 +371,7 @@ export interface ModAuditEntry {
 
 export interface ModOverviewPayload {
   botConfigured: boolean;
+  botNickname: string | null;
   guildId: string | null;
   ownerId: string | null;
   memberModStates: Record<string, MemberModState>;
@@ -311,4 +388,8 @@ export interface ModOverviewPayload {
   auditLog: ModAuditEntry[];
   botDispatches: BotDispatchEntry[];
   botTemplates: BotEmbedTemplate[];
+  scheduledDispatches: ScheduledDispatchEntry[];
+  welcomeConfig: BotWelcomeConfig;
+  invites: DiscordInviteItem[];
+  scheduledEvents: DiscordScheduledEventItem[];
 }

@@ -5,12 +5,14 @@ import {
   ArrowRightLeft,
   Ban,
   BookOpen,
+  Calendar,
   Check,
   CheckSquare,
   Clock,
   Copy,
   Download,
   Edit3,
+  Hash,
   HeadphoneOff,
   Headphones,
   Link2,
@@ -19,6 +21,7 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  Palette,
   PhoneOff,
   Pin,
   PinOff,
@@ -32,6 +35,7 @@ import {
   ShieldAlert,
   Slash,
   Sliders,
+  Sparkles,
   Square,
   StickyNote,
   Tag,
@@ -40,11 +44,13 @@ import {
   UserCog,
   UserMinus,
   UserX,
+  Volume2,
 } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type {
   CustomRuleItem,
   DiscordChannelMessageItem,
+  DiscordNativeAuditItem,
   ModAuditAction,
   ModOverviewPayload,
   SyndicateMember,
@@ -67,7 +73,26 @@ type AuditFilterCategory =
   | 'decree'
   | 'bot'
   | 'server';
-type BatchActionKind = 'mute' | 'unmute' | 'timeout_10m' | 'timeout_1h' | 'kick' | 'ban_blacklist';
+type BatchActionKind =
+  | 'mute'
+  | 'unmute'
+  | 'timeout_10m'
+  | 'timeout_1h'
+  | 'kick'
+  | 'ban_blacklist'
+  | 'role_add'
+  | 'role_remove';
+
+function defaultEventStartValue(): string {
+  const d = new Date(Date.now() + 60 * 60_000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function roleIntToHex(color: number): string {
+  if (!color || color <= 0) return '#525252';
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
 
 interface ModerationPanelProps {
   lang: Language;
@@ -135,13 +160,22 @@ function matchesAuditCategory(action: ModAuditAction, filter: AuditFilterCategor
       action === 'bot_embed' ||
       action === 'bot_poll' ||
       action === 'bot_dm' ||
+      action === 'bot_broadcast' ||
+      action === 'bot_schedule' ||
+      action === 'bot_react' ||
+      action === 'thread_create' ||
+      action === 'bot_nick' ||
+      action === 'bot_welcome_config' ||
       action === 'message_edit' ||
       action === 'message_delete' ||
       action === 'message_pin' ||
       action === 'channel_purge' ||
       action === 'channel_lock' ||
       action === 'channel_topic' ||
-      action === 'invite_create'
+      action === 'channel_create' ||
+      action === 'channel_delete' ||
+      action === 'invite_create' ||
+      action === 'invite_revoke'
     );
   }
   if (filter === 'server') {
@@ -150,7 +184,12 @@ function matchesAuditCategory(action: ModAuditAction, filter: AuditFilterCategor
       action === 'channel_slowmode' ||
       action === 'rules_update' ||
       action === 'staff_note_add' ||
-      action === 'staff_note_remove'
+      action === 'staff_note_remove' ||
+      action === 'role_create' ||
+      action === 'role_update' ||
+      action === 'role_delete' ||
+      action === 'event_create' ||
+      action === 'event_delete'
     );
   }
   return true;
@@ -181,6 +220,7 @@ export function ModerationPanel({
   const [pendingConfirm, setPendingConfirm] = useState<'kick' | 'ban' | null>(null);
   const [customTimeoutMins, setCustomTimeoutMins] = useState('');
   const [copiedTargetReport, setCopiedTargetReport] = useState(false);
+  const [copiedMention, setCopiedMention] = useState(false);
 
   // New Actions Desk controls: VC move, Nickname, Warnings/Strikes, Private Staff Notes, Batch mode
   const [moveChannelId, setMoveChannelId] = useState('');
@@ -190,6 +230,7 @@ export function ModerationPanel({
   const [noteInput, setNoteInput] = useState('');
   const [batchMode, setBatchMode] = useState(false);
   const [selectedBatchIds, setSelectedBatchIds] = useState<string[]>([]);
+  const [batchRoleId, setBatchRoleId] = useState('');
   const [pendingBatchDanger, setPendingBatchDanger] = useState<'kick' | 'ban_blacklist' | null>(null);
 
   // Decree editor
@@ -203,8 +244,11 @@ export function ModerationPanel({
   );
   const [rulesDirty, setRulesDirty] = useState(false);
 
-  // Audit filters
+  // Audit filters + native Discord log
   const [auditFilter, setAuditFilter] = useState<AuditFilterCategory>('all');
+  const [auditSource, setAuditSource] = useState<'panel' | 'discord'>('panel');
+  const [discordAuditItems, setDiscordAuditItems] = useState<DiscordNativeAuditItem[]>([]);
+  const [loadingDiscordAudit, setLoadingDiscordAudit] = useState(false);
 
   // Blacklist add form
   const [blId, setBlId] = useState('');
@@ -228,6 +272,28 @@ export function ModerationPanel({
   const [inviteMaxAge, setInviteMaxAge] = useState('86400');
   const [generatedInvite, setGeneratedInvite] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
+
+  // Channel Creator, Role Studio & Guild Scheduled Events
+  const [newChannelName, setNewChannelName] = useState('');
+  const [newChannelType, setNewChannelType] = useState<0 | 2>(0);
+  const [newChannelTopic, setNewChannelTopic] = useState('');
+  const [confirmDeleteChannelId, setConfirmDeleteChannelId] = useState<string | null>(null);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [newRoleColor, setNewRoleColor] = useState('#525252');
+  const [newRoleHoist, setNewRoleHoist] = useState(false);
+  const [newRoleMentionable, setNewRoleMentionable] = useState(false);
+  const [editingRole, setEditingRole] = useState<{
+    id: string;
+    name: string;
+    colorHex: string;
+  } | null>(null);
+  const [confirmDeleteRoleId, setConfirmDeleteRoleId] = useState<string | null>(null);
+  const [newEventType, setNewEventType] = useState<'voice' | 'external'>('voice');
+  const [newEventName, setNewEventName] = useState('');
+  const [newEventDesc, setNewEventDesc] = useState('');
+  const [newEventChannelId, setNewEventChannelId] = useState('');
+  const [newEventLocation, setNewEventLocation] = useState('');
+  const [newEventStart, setNewEventStart] = useState(defaultEventStartValue);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -279,10 +345,17 @@ export function ModerationPanel({
   }, [decreeHydrated, overview]);
 
   useEffect(() => {
-    if (!moveChannelId && overview && overview.voiceChannels.length > 0) {
+    if (!overview) return;
+    if (!moveChannelId && overview.voiceChannels.length > 0) {
       setMoveChannelId(overview.voiceChannels[0].id);
     }
-  }, [moveChannelId, overview]);
+    if (!newEventChannelId && overview.voiceChannels.length > 0) {
+      setNewEventChannelId(overview.voiceChannels[0].id);
+    }
+    if (!batchRoleId && overview.roles.length > 0) {
+      setBatchRoleId(overview.roles[0].id);
+    }
+  }, [batchRoleId, moveChannelId, newEventChannelId, overview]);
 
   useEffect(() => {
     if (overview && overview.textChannels.length > 0) {
@@ -451,7 +524,7 @@ export function ModerationPanel({
   const executeModRequest = async (
     actionKey: string,
     url: string,
-    method: 'POST' | 'DELETE',
+    method: 'POST' | 'PATCH' | 'DELETE',
     body: unknown,
     successText: string,
     heavySound = false,
@@ -617,7 +690,9 @@ export function ModerationPanel({
 
   const handleBatchAction = async (action: BatchActionKind) => {
     if (selectedBatchIds.length === 0) return;
+    if ((action === 'role_add' || action === 'role_remove') && !batchRoleId) return;
     const isDestructive = action === 'kick' || action === 'ban_blacklist';
+    const isRoleUpdate = action === 'role_add' || action === 'role_remove';
     const ok = await executeModRequest(
       `batch-${action}`,
       '/api/mod/batch',
@@ -625,11 +700,12 @@ export function ModerationPanel({
       {
         userIds: selectedBatchIds,
         action,
+        roleId: isRoleUpdate ? batchRoleId : undefined,
         reason: reason.trim() || undefined,
       },
       `${copy.modBatchHeading} — OK`,
       isDestructive,
-      isDestructive,
+      isDestructive || isRoleUpdate,
     );
     if (ok && isDestructive) {
       setSelectedBatchIds([]);
@@ -1172,6 +1248,218 @@ export function ModerationPanel({
     }
   };
 
+  const handleCopyMention = async () => {
+    if (!selectedTargetId) return;
+    const mention = `<@${selectedTargetId}>`;
+    try {
+      await navigator.clipboard.writeText(mention);
+    } catch {
+      const el = document.createElement('textarea');
+      el.value = mention;
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand('copy');
+      document.body.removeChild(el);
+    }
+    soundEngine.playCopyChime();
+    setCopiedMention(true);
+    window.setTimeout(() => setCopiedMention(false), 1800);
+  };
+
+  const handleInspectorReact = async (msg: DiscordChannelMessageItem, emoji: string) => {
+    if (!inspectorChannelId) return;
+    await executeModRequest(
+      `insp-react-${msg.id}-${emoji}`,
+      `/api/mod/bot/message/${inspectorChannelId}/${msg.id}/react`,
+      'POST',
+      { emoji },
+      `${emoji} — OK`,
+      false,
+      false,
+    );
+  };
+
+  const handleCreateChannel = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newChannelName.trim()) return;
+    const ok = await executeModRequest(
+      'create-channel',
+      '/api/mod/channel',
+      'POST',
+      {
+        name: newChannelName.trim(),
+        type: newChannelType,
+        topic: newChannelType === 0 ? newChannelTopic.trim() || undefined : undefined,
+        reason: reason.trim() || undefined,
+      },
+      `${copy.modCreateChannelBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setNewChannelName('');
+      setNewChannelTopic('');
+    }
+  };
+
+  const handleDeleteChannel = async (channelId: string, channelName: string) => {
+    const ok = await executeModRequest(
+      `del-ch-${channelId}`,
+      `/api/mod/channel/${channelId}`,
+      'DELETE',
+      { channelName, reason: reason.trim() || undefined },
+      `#${channelName}: ${copy.modChannelDeleteBtn} — OK`,
+      true,
+      false,
+    );
+    if (ok) {
+      setConfirmDeleteChannelId(null);
+    }
+  };
+
+  const handleRevokeInvite = (code: string) => {
+    void executeModRequest(
+      `revoke-inv-${code}`,
+      `/api/mod/invite/${encodeURIComponent(code)}`,
+      'DELETE',
+      { reason: reason.trim() || undefined },
+      `${copy.modInviteRevokeBtn} (${code}) — OK`,
+      false,
+      false,
+    );
+  };
+
+  const handleCreateRole = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newRoleName.trim()) return;
+    const ok = await executeModRequest(
+      'create-role',
+      '/api/mod/role',
+      'POST',
+      {
+        name: newRoleName.trim(),
+        colorHex: newRoleColor,
+        hoist: newRoleHoist,
+        mentionable: newRoleMentionable,
+        reason: reason.trim() || undefined,
+      },
+      `${copy.modRoleCreateBtn} — OK`,
+      false,
+      true,
+    );
+    if (ok) {
+      setNewRoleName('');
+    }
+  };
+
+  const handleSaveRoleEdit = async () => {
+    if (!editingRole || !editingRole.name.trim()) return;
+    const ok = await executeModRequest(
+      `edit-role-${editingRole.id}`,
+      `/api/mod/role/${editingRole.id}`,
+      'PATCH',
+      {
+        name: editingRole.name.trim(),
+        colorHex: editingRole.colorHex,
+        reason: reason.trim() || undefined,
+      },
+      `${editingRole.name.trim()} — OK`,
+      false,
+      true,
+    );
+    if (ok) {
+      setEditingRole(null);
+    }
+  };
+
+  const handleDeleteRole = async (roleId: string, roleName: string) => {
+    const ok = await executeModRequest(
+      `del-role-${roleId}`,
+      `/api/mod/role/${roleId}`,
+      'DELETE',
+      { roleName, reason: reason.trim() || undefined },
+      `${roleName}: ${copy.modRoleDeleteBtn} — OK`,
+      true,
+      true,
+    );
+    if (ok) {
+      setConfirmDeleteRoleId(null);
+    }
+  };
+
+  const handleCreateEvent = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newEventName.trim()) return;
+    const ts = new Date(newEventStart);
+    if (Number.isNaN(ts.getTime())) {
+      setFeedback({
+        kind: 'err',
+        text: lang === 'ar' ? 'تاريخ ووقت الفعالية غير صالح.' : 'Invalid event date and time.',
+      });
+      return;
+    }
+    const ok = await executeModRequest(
+      'create-event',
+      '/api/mod/event',
+      'POST',
+      {
+        entityType: newEventType,
+        name: newEventName.trim(),
+        description: newEventDesc.trim() || undefined,
+        scheduledStartTime: ts.toISOString(),
+        channelId: newEventType === 'voice' ? newEventChannelId : undefined,
+        location: newEventType === 'external' ? newEventLocation.trim() : undefined,
+      },
+      `${copy.modEventCreateBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setNewEventName('');
+      setNewEventDesc('');
+      setNewEventLocation('');
+      setNewEventStart(defaultEventStartValue());
+    }
+  };
+
+  const handleDeleteEvent = (eventId: string, eventName: string) => {
+    void executeModRequest(
+      `del-event-${eventId}`,
+      `/api/mod/event/${eventId}`,
+      'DELETE',
+      { name: eventName },
+      `${eventName} — OK`,
+      false,
+      false,
+    );
+  };
+
+  const handleLoadDiscordAudit = async () => {
+    setLoadingDiscordAudit(true);
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/mod/discord-audit-log?limit=35', { credentials: 'include' });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        entries?: DiscordNativeAuditItem[];
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to fetch Discord server audit log.');
+      }
+      soundEngine.playTapDetent();
+      setDiscordAuditItems(data.entries ?? []);
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Unable to fetch Discord server audit log.',
+      });
+    } finally {
+      setLoadingDiscordAudit(false);
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -1648,6 +1936,42 @@ export function ModerationPanel({
                     </>
                   )}
                 </div>
+
+                {overview && overview.roles.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-2.5 dark:border-neutral-800">
+                    <span className="font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                      {copy.modBatchRoleLabel}:
+                    </span>
+                    <select
+                      value={batchRoleId}
+                      onChange={(e) => setBatchRoleId(e.target.value)}
+                      className="min-h-[32px] min-w-[140px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 font-mono text-[11px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                    >
+                      {overview.roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null || !batchRoleId}
+                      onClick={() => void handleBatchAction('role_add')}
+                      className="btn-keycap-primary min-h-[32px] cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{copy.modBatchRoleAddBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null || !batchRoleId}
+                      onClick={() => void handleBatchAction('role_remove')}
+                      className="btn-keycap min-h-[32px] cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                    >
+                      <span>{copy.modBatchRoleRemoveBtn}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1716,22 +2040,40 @@ export function ModerationPanel({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleCopyTargetReport();
-                    }}
-                    className={`min-h-[34px] shrink-0 cursor-pointer gap-1.5 px-3 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase ${
-                      copiedTargetReport ? 'btn-keycap-active' : 'btn-keycap'
-                    }`}
-                  >
-                    {copiedTargetReport ? (
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3 w-3" aria-hidden="true" />
-                    )}
-                    <span>{copiedTargetReport ? copy.modCopyReportDone : copy.modCopyReportBtn}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleCopyMention();
+                      }}
+                      className={`min-h-[34px] shrink-0 cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase ${
+                        copiedMention ? 'btn-keycap-active' : 'btn-keycap'
+                      }`}
+                    >
+                      {copiedMention ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Hash className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      <span>{copiedMention ? copy.copiedLabel : copy.modCopyMentionBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleCopyTargetReport();
+                      }}
+                      className={`min-h-[34px] shrink-0 cursor-pointer gap-1.5 px-3 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase ${
+                        copiedTargetReport ? 'btn-keycap-active' : 'btn-keycap'
+                      }`}
+                    >
+                      {copiedTargetReport ? (
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      <span>{copiedTargetReport ? copy.modCopyReportDone : copy.modCopyReportBtn}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {targetWarningCount >= 3 && !isTargetOwner && (
@@ -2339,9 +2681,25 @@ export function ModerationPanel({
       {subView === 'dispatch' && (
         <BotDispatchPanel
           lang={lang}
+          botNickname={overview?.botNickname ?? null}
           textChannels={overview?.textChannels ?? []}
+          roles={overview?.roles ?? []}
           dispatches={overview?.botDispatches ?? []}
           templates={overview?.botTemplates ?? []}
+          scheduledDispatches={overview?.scheduledDispatches ?? []}
+          welcomeConfig={
+            overview?.welcomeConfig ?? {
+              enabled: false,
+              channelId: '',
+              channelName: '',
+              autoRoleId: null,
+              title: '',
+              message: '',
+              colorHex: '#171717',
+              updatedAt: null,
+              updatedBy: null,
+            }
+          }
           busyAction={busyAction}
           executeModRequest={executeModRequest}
         />
@@ -2580,12 +2938,77 @@ export function ModerationPanel({
       {/* Sub-view 3: Server Slowmode & Live Family Rules Editor */}
       {subView === 'server' && (
         <div className="mt-5 space-y-6">
-          {/* Discord Text Channel Matrix: Slowmode, Lock & Topic */}
-          <section className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+          {/* Discord Channel Creator & Matrix (Slowmode, Lock, Topic, Delete) */}
+          <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
             <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
               <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{copy.modSlowmodeHeading}</span>
             </div>
+
+            {/* Create Discord Channel Form */}
+            <form
+              onSubmit={(e) => void handleCreateChannel(e)}
+              className="space-y-2.5 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800"
+            >
+              <span className="block font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-700 uppercase dark:text-neutral-300">
+                {copy.modCreateChannelHeading}
+              </span>
+              <div className="grid gap-2 sm:grid-cols-12">
+                <div className="flex gap-1.5 sm:col-span-4">
+                  <button
+                    type="button"
+                    onClick={() => setNewChannelType(0)}
+                    className={`min-h-[34px] flex-1 cursor-pointer gap-1 px-2 py-1 font-mono text-[10px] uppercase ${
+                      newChannelType === 0 ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Hash className="h-3 w-3" />
+                    <span>{copy.modCreateChannelTextType}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewChannelType(2)}
+                    className={`min-h-[34px] flex-1 cursor-pointer gap-1 px-2 py-1 font-mono text-[10px] uppercase ${
+                      newChannelType === 2 ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Volume2 className="h-3 w-3" />
+                    <span>{copy.modCreateChannelVoiceType}</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={96}
+                  dir="ltr"
+                  value={newChannelName}
+                  onChange={(e) => setNewChannelName(e.target.value)}
+                  placeholder={copy.modCreateChannelNamePlaceholder}
+                  className="min-h-[34px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-4"
+                />
+                {newChannelType === 0 ? (
+                  <input
+                    type="text"
+                    maxLength={256}
+                    value={newChannelTopic}
+                    onChange={(e) => setNewChannelTopic(e.target.value)}
+                    placeholder={copy.modChannelTopicPlaceholder}
+                    className="min-h-[34px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-4"
+                  />
+                ) : (
+                  <div className="hidden sm:col-span-4 sm:block" />
+                )}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={busyAction !== null || !newChannelName.trim()}
+                  className="btn-keycap-primary min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>{copy.modCreateChannelBtn}</span>
+                </button>
+              </div>
+            </form>
 
             {overview && overview.textChannels.length > 0 ? (
               <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
@@ -2671,6 +3094,39 @@ export function ModerationPanel({
                           >
                             <MessageSquare className="h-3 w-3" />
                           </button>
+                          {confirmDeleteChannelId === ch.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() => void handleDeleteChannel(ch.id, ch.name)}
+                                className="btn-keycap-danger cursor-pointer gap-1 px-2 py-1 font-mono text-[10px] font-medium uppercase"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>{copy.modChannelDeleteBtn}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteChannelId(null)}
+                                className="btn-keycap cursor-pointer px-2 py-1 font-mono text-[10px] uppercase"
+                              >
+                                {copy.modCancelLabel}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => {
+                                soundEngine.playTapDetent();
+                                setConfirmDeleteChannelId(ch.id);
+                              }}
+                              className="btn-keycap-danger cursor-pointer gap-1 px-2 py-1 font-mono text-[10px] uppercase"
+                              aria-label={`Delete #${ch.name}`}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -2844,7 +3300,19 @@ export function ModerationPanel({
                         {msg.content || (msg.embedTitle ? `[Embed] ${msg.embedTitle}` : '[Attachment / Embed]')}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {(['✅', '🔥'] as const).map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleInspectorReact(msg, emoji)}
+                          className="btn-keycap cursor-pointer px-2 py-1 text-xs"
+                          title={copy.modDispatchAddReactionBtn}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
                       <button
                         type="button"
                         disabled={busyAction !== null}
@@ -2969,6 +3437,403 @@ export function ModerationPanel({
               </PhysicalButton>
             </div>
           </form>
+
+          {/* Active Server Invites Ledger */}
+          <section className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.modInvitesActiveHeading}</span>
+            </div>
+
+            {overview && overview.invites.length > 0 ? (
+              <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {overview.invites.map((inv) => (
+                  <li
+                    key={inv.code}
+                    className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p dir="ltr" className="truncate font-mono text-xs font-medium text-neutral-950 dark:text-white">
+                        {inv.code} · #{inv.channelName}
+                      </p>
+                      <p className="font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                        {inv.inviterName} · {inv.uses}
+                        {inv.maxUses && inv.maxUses > 0 ? `/${inv.maxUses}` : ''} uses
+                        {inv.expiresAt ? ` · exp ${formatModTimestamp(inv.expiresAt, lang)}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(inv.url);
+                          soundEngine.playCopyChime();
+                        }}
+                        className="btn-keycap cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] uppercase"
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => handleRevokeInvite(inv.code)}
+                        className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>{copy.modInviteRevokeBtn}</span>
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                {copy.modInvitesEmpty}
+              </p>
+            )}
+          </section>
+
+          {/* Discord Role Studio */}
+          <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modRoleStudioHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modRoleStudioSubheading}
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateRole(e)}
+              className="space-y-2.5 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800"
+            >
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  type="color"
+                  value={newRoleColor}
+                  onChange={(e) => setNewRoleColor(e.target.value)}
+                  className="h-9 w-11 cursor-pointer rounded-[2px] border border-neutral-300 bg-transparent p-0.5 dark:border-neutral-700"
+                />
+                <input
+                  type="text"
+                  maxLength={96}
+                  value={newRoleName}
+                  onChange={(e) => setNewRoleName(e.target.value)}
+                  placeholder={copy.modRoleCreateNamePlaceholder}
+                  className="min-h-[36px] min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                />
+                <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] text-neutral-700 dark:text-neutral-300">
+                  <input
+                    type="checkbox"
+                    checked={newRoleHoist}
+                    onChange={(e) => setNewRoleHoist(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+                  />
+                  <span>{copy.modRoleHoistLabel}</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] text-neutral-700 dark:text-neutral-300">
+                  <input
+                    type="checkbox"
+                    checked={newRoleMentionable}
+                    onChange={(e) => setNewRoleMentionable(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+                  />
+                  <span>{copy.modRoleMentionableLabel}</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={busyAction !== null || !newRoleName.trim()}
+                  className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>{copy.modRoleCreateBtn}</span>
+                </button>
+              </div>
+            </form>
+
+            {overview && overview.roles.length > 0 ? (
+              <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {overview.roles.map((r) => {
+                  const isEditingThis = editingRole?.id === r.id;
+                  const swatchHex = roleIntToHex(r.color);
+                  return (
+                    <li key={r.id} className="space-y-2 px-3.5 py-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="h-3.5 w-3.5 shrink-0 rounded-[2px] border border-neutral-300 dark:border-neutral-700"
+                            style={{ backgroundColor: swatchHex }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-display text-base font-semibold text-neutral-950 dark:text-white">
+                            {r.name}
+                          </span>
+                          <span dir="ltr" className="font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                            {swatchHex.toUpperCase()}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playTapDetent();
+                              if (isEditingThis) {
+                                setEditingRole(null);
+                              } else {
+                                setEditingRole({
+                                  id: r.id,
+                                  name: r.name,
+                                  colorHex: swatchHex,
+                                });
+                              }
+                            }}
+                            className="btn-keycap cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] uppercase"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                          </button>
+                          {confirmDeleteRoleId === r.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() => void handleDeleteRole(r.id, r.name)}
+                                className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] font-medium uppercase"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>{copy.modRoleDeleteBtn}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteRoleId(null)}
+                                className="btn-keycap cursor-pointer px-2 py-1 font-mono text-[9.5px] uppercase"
+                              >
+                                {copy.modCancelLabel}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() => {
+                                soundEngine.playTapDetent();
+                                setConfirmDeleteRoleId(r.id);
+                              }}
+                              className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] uppercase"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditingThis && editingRole && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <input
+                            type="color"
+                            value={editingRole.colorHex}
+                            onChange={(e) =>
+                              setEditingRole((prev) =>
+                                prev ? { ...prev, colorHex: e.target.value } : prev,
+                              )
+                            }
+                            className="h-8 w-10 cursor-pointer rounded-[2px] border border-neutral-300 bg-transparent p-0.5 dark:border-neutral-700"
+                          />
+                          <input
+                            type="text"
+                            maxLength={96}
+                            value={editingRole.name}
+                            onChange={(e) =>
+                              setEditingRole((prev) =>
+                                prev ? { ...prev, name: e.target.value } : prev,
+                              )
+                            }
+                            className="min-w-[160px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyAction !== null || !editingRole.name.trim()}
+                            onClick={() => void handleSaveRoleEdit()}
+                            className="btn-keycap-primary cursor-pointer px-3 py-1 font-mono text-[10px] tracking-wider uppercase"
+                          >
+                            {copy.modRoleSaveBtn}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingRole(null)}
+                            className="btn-keycap cursor-pointer px-2.5 py-1 font-mono text-[10px] uppercase"
+                          >
+                            {copy.modCancelLabel}
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                {copy.modRolesEmpty}
+              </p>
+            )}
+          </section>
+
+          {/* Discord Server Scheduled Events */}
+          <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modEventsHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modEventsSubheading}
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateEvent(e)}
+              className="space-y-2.5 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800"
+            >
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNewEventType('voice')}
+                  className={`min-h-[34px] cursor-pointer px-3 py-1 font-mono text-[10px] uppercase ${
+                    newEventType === 'voice' ? 'btn-keycap-active' : 'btn-keycap'
+                  }`}
+                >
+                  {copy.modEventVoiceType}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewEventType('external')}
+                  className={`min-h-[34px] cursor-pointer px-3 py-1 font-mono text-[10px] uppercase ${
+                    newEventType === 'external' ? 'btn-keycap-active' : 'btn-keycap'
+                  }`}
+                >
+                  {copy.modEventExternalType}
+                </button>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={newEventName}
+                  onChange={(e) => setNewEventName(e.target.value)}
+                  placeholder={copy.modEventNamePlaceholder}
+                  className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                />
+                {newEventType === 'voice' ? (
+                  <select
+                    value={newEventChannelId}
+                    onChange={(e) => setNewEventChannelId(e.target.value)}
+                    className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                  >
+                    {overview?.voiceChannels.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={newEventLocation}
+                    onChange={(e) => setNewEventLocation(e.target.value)}
+                    placeholder={copy.modEventLocationPlaceholder}
+                    className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  />
+                )}
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <label className="block space-y-1">
+                  <span className="block font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                    {copy.modEventStartLabel}
+                  </span>
+                  <input
+                    type="datetime-local"
+                    dir="ltr"
+                    value={newEventStart}
+                    onChange={(e) => setNewEventStart(e.target.value)}
+                    className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="block font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                    {copy.modEventDescPlaceholder}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={800}
+                    value={newEventDesc}
+                    onChange={(e) => setNewEventDesc(e.target.value)}
+                    placeholder={copy.modEventDescPlaceholder}
+                    className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end">
+                <PhysicalButton
+                  type="submit"
+                  disabled={
+                    busyAction !== null ||
+                    !newEventName.trim() ||
+                    (newEventType === 'voice' && !newEventChannelId) ||
+                    (newEventType === 'external' && !newEventLocation.trim())
+                  }
+                  className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1.5 px-3.5 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+                >
+                  <Sparkles className="relative z-10 h-3.5 w-3.5" />
+                  <span className="relative z-10">{copy.modEventCreateBtn}</span>
+                </PhysicalButton>
+              </div>
+            </form>
+
+            {overview && overview.scheduledEvents.length > 0 ? (
+              <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {overview.scheduledEvents.map((ev) => (
+                  <li
+                    key={ev.id}
+                    className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p dir="auto" className="font-display text-lg font-semibold text-neutral-950 dark:text-white">
+                        {ev.name}
+                      </p>
+                      <p className="font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                        {formatModTimestamp(ev.scheduledStartTime, lang)}
+                        {ev.location ? ` · ${ev.location}` : ''}
+                        {ev.userCount != null ? ` · ${ev.userCount} interested` : ''}
+                      </p>
+                      {ev.description && (
+                        <p dir="auto" className="mt-0.5 text-xs text-neutral-700 dark:text-neutral-300">
+                          {ev.description}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => handleDeleteEvent(ev.id, ev.name)}
+                      className="btn-keycap-danger shrink-0 cursor-pointer gap-1 px-2.5 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>{copy.modCancelLabel}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                {copy.modEventEmpty}
+              </p>
+            )}
+          </section>
 
           {/* Family Code Editor (Live Public Rules) */}
           <form
@@ -3286,82 +4151,159 @@ export function ModerationPanel({
         <div className="mt-5 space-y-6">
           <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-mono text-[10.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
-                {copy.modAuditHeading}
-              </h3>
-              <button
-                type="button"
-                disabled={!overview}
-                onClick={handleExportAuditJson}
-                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
-              >
-                <Download className="h-3 w-3" />
-                <span>{copy.modAuditExportJson}</span>
-              </button>
-            </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-mono text-[10.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+                  {copy.modAuditHeading}
+                </h3>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playTapDetent();
+                      setAuditSource('panel');
+                    }}
+                    className={`cursor-pointer px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase ${
+                      auditSource === 'panel' ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    {copy.modAuditSourcePanel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playTapDetent();
+                      setAuditSource('discord');
+                      if (discordAuditItems.length === 0) {
+                        void handleLoadDiscordAudit();
+                      }
+                    }}
+                    className={`cursor-pointer px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase ${
+                      auditSource === 'discord' ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    {copy.modAuditSourceDiscord}
+                  </button>
+                </div>
+              </div>
 
-            {/* Category filter strip */}
-            <div className="mb-3 flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: 'all', label: copy.modAuditFilterAll },
-                  { id: 'voice', label: copy.modAuditFilterVoice },
-                  { id: 'timeout', label: copy.modAuditFilterTimeout },
-                  { id: 'expel', label: copy.modAuditFilterExpel },
-                  { id: 'roles_nick', label: copy.modAuditFilterRolesNick },
-                  { id: 'strikes', label: copy.modAuditFilterStrikes },
-                  { id: 'decree', label: copy.modAuditFilterDecree },
-                  { id: 'bot', label: copy.modAuditFilterBot },
-                  { id: 'server', label: copy.modAuditFilterServer },
-                ] as const
-              ).map((cat) => (
+              {auditSource === 'discord' ? (
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => {
-                    soundEngine.playTapDetent();
-                    setAuditFilter(cat.id);
-                  }}
-                  className={`cursor-pointer px-2.5 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase ${
-                    auditFilter === cat.id ? 'btn-keycap-active' : 'btn-keycap'
-                  }`}
+                  disabled={loadingDiscordAudit}
+                  onClick={() => void handleLoadDiscordAudit()}
+                  className="btn-keycap-primary min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
                 >
-                  {cat.label}
+                  <RefreshCw className={`h-3 w-3 ${loadingDiscordAudit ? 'animate-spin' : ''}`} />
+                  <span>{copy.modAuditDiscordLoadBtn}</span>
                 </button>
-              ))}
+              ) : (
+                <button
+                  type="button"
+                  disabled={!overview}
+                  onClick={handleExportAuditJson}
+                  className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>{copy.modAuditExportJson}</span>
+                </button>
+              )}
             </div>
 
-            {filteredAuditEntries.length > 0 ? (
+            {auditSource === 'panel' ? (
+              <>
+                {/* Category filter strip */}
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: copy.modAuditFilterAll },
+                      { id: 'voice', label: copy.modAuditFilterVoice },
+                      { id: 'timeout', label: copy.modAuditFilterTimeout },
+                      { id: 'expel', label: copy.modAuditFilterExpel },
+                      { id: 'roles_nick', label: copy.modAuditFilterRolesNick },
+                      { id: 'strikes', label: copy.modAuditFilterStrikes },
+                      { id: 'decree', label: copy.modAuditFilterDecree },
+                      { id: 'bot', label: copy.modAuditFilterBot },
+                      { id: 'server', label: copy.modAuditFilterServer },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playTapDetent();
+                        setAuditFilter(cat.id);
+                      }}
+                      className={`cursor-pointer px-2.5 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase ${
+                        auditFilter === cat.id ? 'btn-keycap-active' : 'btn-keycap'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredAuditEntries.length > 0 ? (
+                  <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                    {filteredAuditEntries.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-mono text-[11px] font-medium uppercase text-neutral-950 dark:text-white">
+                            <span>{entry.action.replace(/_/g, ' ')}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span dir="auto" className="font-display text-base normal-case">
+                              {entry.targetName}
+                            </span>
+                            <span className="text-neutral-500 dark:text-neutral-400"> ({entry.targetId})</span>
+                          </p>
+                          <p className="font-mono text-[10px] text-neutral-600 dark:text-neutral-400">
+                            <span>{entry.actorName}</span>
+                            {entry.detail ? ` · ${entry.detail}` : ''}
+                            {entry.reason ? ` · "${entry.reason}"` : ''}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                          {formatModTimestamp(entry.createdAt, lang)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="rounded-[3px] border border-neutral-200 px-4 py-8 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                    {copy.modAuditEmpty}
+                  </p>
+                )}
+              </>
+            ) : discordAuditItems.length > 0 ? (
               <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
-                {filteredAuditEntries.map((entry) => (
+                {discordAuditItems.map((entry) => (
                   <li
                     key={entry.id}
                     className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
                       <p className="font-mono text-[11px] font-medium uppercase text-neutral-950 dark:text-white">
-                        <span>{entry.action.replace(/_/g, ' ')}</span>
-                        <span aria-hidden="true"> · </span>
-                        <span dir="auto" className="font-display text-base normal-case">
-                          {entry.targetName}
-                        </span>
-                        <span className="text-neutral-500 dark:text-neutral-400"> ({entry.targetId})</span>
+                        <span>{entry.actionLabel}</span>
+                        {entry.targetId && (
+                          <span className="text-neutral-500 dark:text-neutral-400"> · {entry.targetId}</span>
+                        )}
                       </p>
                       <p className="font-mono text-[10px] text-neutral-600 dark:text-neutral-400">
                         <span>{entry.actorName}</span>
-                        {entry.detail ? ` · ${entry.detail}` : ''}
                         {entry.reason ? ` · "${entry.reason}"` : ''}
                       </p>
                     </div>
                     <span className="shrink-0 font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400">
-                      {formatModTimestamp(entry.createdAt, lang)}
+                      {entry.createdAt ? formatModTimestamp(entry.createdAt, lang) : '—'}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="rounded-[3px] border border-neutral-200 px-4 py-8 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
-                {copy.modAuditEmpty}
+                {loadingDiscordAudit ? '…' : copy.modAuditEmpty}
               </p>
             )}
           </div>
