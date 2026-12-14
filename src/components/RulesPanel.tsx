@@ -12,6 +12,7 @@ interface RulesPanelProps {
 }
 
 const SIGNED_STORAGE_KEY = 'mafia-rules-signed-at';
+const SIGNER_NAME_KEY = 'mafia-rules-signer-name';
 
 export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
   const copy = getCopy(lang);
@@ -24,15 +25,26 @@ export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
     if (typeof window === 'undefined') return null;
     return window.localStorage.getItem(SIGNED_STORAGE_KEY);
   });
+  const [signerName, setSignerName] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return window.localStorage.getItem(SIGNER_NAME_KEY) ?? '';
+  });
 
   const handleSignCode = () => {
     const iso = new Date().toISOString();
+    const cleaned = signerName.trim();
     setSignedAt(iso);
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(SIGNED_STORAGE_KEY, iso);
+      if (cleaned) {
+        window.localStorage.setItem(SIGNER_NAME_KEY, cleaned);
+      } else {
+        window.localStorage.removeItem(SIGNER_NAME_KEY);
+      }
     }
     triggerHaptic(14);
     soundEngine.unlock();
+    soundEngine.playTypewriterBell();
     soundEngine.playQuillWrite();
   };
 
@@ -227,29 +239,58 @@ export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
           <span className="font-display text-lg font-semibold text-neutral-500 italic select-none dark:text-neutral-500">
             X
           </span>
-          <div className="relative h-10 flex-1 border-b border-neutral-400/80 dark:border-neutral-700">
+          <div className="relative h-11 flex-1 border-b border-neutral-400/80 dark:border-neutral-700">
             {signedAt ? (
-              <svg
-                viewBox="0 0 220 44"
-                fill="none"
-                aria-hidden="true"
-                className="h-full w-48 max-w-full overflow-visible text-neutral-950 dark:text-white"
-              >
-                <motion.path
-                  d="M 8 33 C 18 10, 32 8, 28 31 C 25 40, 44 12, 56 18 C 66 23, 55 34, 72 28 C 86 23, 98 12, 108 26 C 115 35, 132 14, 145 24 C 156 32, 174 17, 206 23"
-                  stroke="currentColor"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={prefersReducedMotion ? { pathLength: 1 } : { pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-                />
-              </svg>
+              <div className="relative flex h-full items-end gap-3 overflow-hidden pb-1">
+                {signerName.trim() && (
+                  <motion.span
+                    dir="auto"
+                    initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                    className="max-w-[14ch] truncate font-display text-xl font-semibold italic text-neutral-950 dark:text-white"
+                  >
+                    {signerName.trim()}
+                  </motion.span>
+                )}
+                <svg
+                  viewBox="0 0 220 44"
+                  fill="none"
+                  aria-hidden="true"
+                  className="h-9 w-36 max-w-full shrink-0 overflow-visible text-neutral-950 dark:text-white"
+                >
+                  <motion.path
+                    d="M 8 33 C 18 10, 32 8, 28 31 C 25 40, 44 12, 56 18 C 66 23, 55 34, 72 28 C 86 23, 98 12, 108 26 C 115 35, 132 14, 145 24 C 156 32, 174 17, 206 23"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={prefersReducedMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                </svg>
+              </div>
             ) : (
-              <span className="block pt-5 font-mono text-[10px] tracking-[0.16em] text-neutral-400 uppercase dark:text-neutral-600">
-                ························
-              </span>
+              <input
+                type="text"
+                dir="auto"
+                maxLength={28}
+                value={signerName}
+                onChange={(e) => {
+                  soundEngine.playQuillScratch();
+                  setSignerName(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSignCode();
+                  }
+                }}
+                aria-label={copy.rulesSignerPlaceholder}
+                placeholder={copy.rulesSignerPlaceholder}
+                className="h-full w-full bg-transparent pt-3 font-display text-lg font-semibold italic text-neutral-950 placeholder:font-mono placeholder:text-[11px] placeholder:not-italic placeholder:tracking-wider placeholder:text-neutral-500 focus:outline-none dark:text-white dark:placeholder:text-neutral-500"
+              />
             )}
           </div>
         </div>
@@ -264,7 +305,11 @@ export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
                 className="inline-flex items-center gap-1.5 rounded-[2px] border border-neutral-900 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-950 uppercase tabular-nums dark:border-neutral-200 dark:text-white"
               >
                 <Check className="h-3 w-3" aria-hidden="true" />
-                <span>{copy.rulesSignedStatus(formattedSignDate)}</span>
+                <span>
+                  {signerName.trim()
+                    ? copy.rulesSignedByLabel(signerName.trim(), formattedSignDate)
+                    : copy.rulesSignedStatus(formattedSignDate)}
+                </span>
               </motion.span>
               <button
                 type="button"

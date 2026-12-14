@@ -382,6 +382,16 @@ interface CopyBundle {
   graphicsValueBalanced: string;
   graphicsValueFullShadows: string;
   graphicsResetAutoLabel: string;
+  deskInstrumentsHeading: string;
+  deskInstrumentsSubheading: string;
+  deskInstrumentsEnableAll: string;
+  deskInstrumentsDisableAll: string;
+  deskInstrumentCompassName: string;
+  deskInstrumentCompassDesc: string;
+  deskInstrumentBellName: string;
+  deskInstrumentBellDesc: string;
+  deskInstrumentCoinName: string;
+  deskInstrumentCoinDesc: string;
   // Archival Honours
   honorsLabel: string;
   honorHighCouncil: string;
@@ -414,6 +424,103 @@ interface CopyBundle {
   modCopyReportBtn: string;
   modCopyReportDone: string;
   modExportSnapshotBtn: string;
+  // Physical Desk Compass & Coin
+  deskCompassLabel: string;
+  deskCompassHint: string;
+  deskCoinLabel: string;
+  deskCoinHint: string;
+  deskCoinHeads: string;
+  deskCoinTails: string;
+  drawingMemberLabel: string;
+  deskBellLabel: string;
+  deskBellHint: string;
+  deskBellChimeCallout: string;
+  censusBarLabel: string;
+  censusOfflineLabel: string;
+  credentialStampHint: string;
+  credentialVerifiedBadge: string;
+  pinMemberLabel: string;
+  unpinMemberLabel: string;
+  pinnedStripTitle: string;
+  pinnedFilterOnlyLabel: string;
+  chronicleRankBreakdownHeading: string;
+  chronicleRankBreakdownHint: string;
+  soundVolumeHeading: string;
+  soundVolumeSubheading: string;
+  soundVolumeQuiet: string;
+  soundVolumeStandard: string;
+  soundVolumeRich: string;
+  chronometerPulsePrefix: string;
+  chronometerPulseSummary: (members: number, online: number, voice: number) => string;
+  rulesSignerPlaceholder: string;
+  rulesSignedByLabel: (name: string, dateStr: string) => string;
+  viewGridLabel: string;
+  compareTopTwoLabel: string;
+  podiumDistinctionLabel: (place: number) => string;
+  // Admin Bot Dispatch & Channel Tools
+  modSubDispatch: string;
+  modDispatchHeading: string;
+  modDispatchSubheading: string;
+  modDispatchChannelLabel: string;
+  modDispatchModeMessage: string;
+  modDispatchModeEmbed: string;
+  modDispatchModePoll: string;
+  modDispatchContentLabel: string;
+  modDispatchContentPlaceholder: string;
+  modDispatchReplyPlaceholder: string;
+  modDispatchSuppressMentions: string;
+  modDispatchSendBtn: string;
+  modDispatchPreviewLabel: string;
+  modDispatchEmbedAuthorPlaceholder: string;
+  modDispatchEmbedTitlePlaceholder: string;
+  modDispatchEmbedUrlPlaceholder: string;
+  modDispatchEmbedDescPlaceholder: string;
+  modDispatchEmbedFooterPlaceholder: string;
+  modDispatchEmbedThumbPlaceholder: string;
+  modDispatchEmbedImagePlaceholder: string;
+  modDispatchEmbedColorLabel: string;
+  modDispatchEmbedTimestampLabel: string;
+  modDispatchFieldsHeading: string;
+  modDispatchAddFieldBtn: string;
+  modDispatchFieldNamePlaceholder: string;
+  modDispatchFieldValuePlaceholder: string;
+  modDispatchFieldInlineLabel: string;
+  modDispatchPresetsHeading: string;
+  modDispatchSaveTemplatePlaceholder: string;
+  modDispatchSaveTemplateBtn: string;
+  modDispatchSavedTemplatesHeading: string;
+  modDispatchPollQuestionPlaceholder: string;
+  modDispatchPollOptionPlaceholder: (index: number) => string;
+  modDispatchPollAddOption: string;
+  modDispatchPollDurationLabel: string;
+  modDispatchPollMultiLabel: string;
+  modDispatchHistoryHeading: string;
+  modDispatchHistoryEmpty: string;
+  modDispatchEditBtn: string;
+  modDispatchSaveEditBtn: string;
+  modDispatchPinBtn: string;
+  modDispatchUnpinBtn: string;
+  modDispatchDeleteBtn: string;
+  modDmGroupLabel: string;
+  modDmPlaceholder: string;
+  modDmWrapEmbedLabel: string;
+  modDmSendBtn: string;
+  modChannelInspectorHeading: string;
+  modChannelInspectorSubheading: string;
+  modChannelLoadMsgsBtn: string;
+  modChannelLockBtn: string;
+  modChannelUnlockBtn: string;
+  modChannelLockedStatus: string;
+  modChannelTopicPlaceholder: string;
+  modChannelSaveTopicBtn: string;
+  modChannelPurgeCountPlaceholder: string;
+  modChannelPurgeBtn: string;
+  modInviteGenHeading: string;
+  modInviteGenBtn: string;
+  modInviteMaxUsesLabel: string;
+  modInviteMaxAgeLabel: string;
+  modRoomDisconnectAll: string;
+  modAuditFilterBot: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -648,10 +755,15 @@ const COPY: Record<Language, CopyBundle> = {
       { label: 'Bookmark Spot', detail: 'Pull or click the top hanging ribbon to pin your current scroll position.' },
       { label: 'Row Gestures', detail: 'Click a member row to copy @handle, or swipe right to expand dossier.' },
       { label: 'Weighted Plumb', detail: 'Pull the bottom-right hanging brass plumb cord down to roll the scroll shut.' },
+      { label: 'Brass Compass', detail: 'Grab and fling the compass across the desk, tap to spin the needle, or double-click to reset.' },
+      { label: 'Syndicate Coin', detail: 'Tap the engraved coin to flip it in 3D, drag and flick it across the desk, or double-click to reset.' },
+      { label: 'Brass Bell', detail: 'Press the desk bell plunger for a bronze chime, drag or fling it across the desk, or double-click to reset.' },
     ],
     deskGuideShortcuts: [
       { keyLabel: '/ or ⌘K', detail: 'Focus member search' },
       { keyLabel: '1 – 4', detail: 'Switch Roster, Top Active, Chronicle, Rules' },
+      { keyLabel: 'F', detail: 'Draw & spotlight a random member' },
+      { keyLabel: 'G', detail: 'Open Graphics & Desk Settings' },
       { keyLabel: 'L', detail: 'Toggle 1.65x Archival Magnifying Loupe' },
       { keyLabel: 'T', detail: 'Switch Obsidian / Alabaster theme' },
       { keyLabel: 'M', detail: 'Mute or enable acoustic foley' },
@@ -834,9 +946,10 @@ const COPY: Record<Language, CopyBundle> = {
     copiedLinkLabel: 'Link Copied',
     readingScaleLabel: 'Text Scale',
     rulesEditedNotice: 'Live Custom Edition',
-    graphicsSettingsLabel: 'Graphics',
-    graphicsModalTitle: 'Graphics & Performance',
-    graphicsModalSubheading: 'Choose a visual preset tailored for phones, tablets, or desktop PCs.',
+    graphicsSettingsLabel: 'Settings',
+    graphicsModalTitle: 'Graphics & Desk Settings',
+    graphicsModalSubheading:
+      'Choose a performance preset for your device and enable optional physical desk instruments.',
     graphicsPresetAutoTitle: 'Auto-Detect',
     graphicsPresetAutoDesc: (tierLabel) => `Adapts automatically to this device (${tierLabel})`,
     graphicsPresetLowTitle: 'Low · Phone',
@@ -863,6 +976,16 @@ const COPY: Record<Language, CopyBundle> = {
     graphicsValueBalanced: 'Balanced',
     graphicsValueFullShadows: 'Full Archival',
     graphicsResetAutoLabel: 'Use Auto-Detect',
+    deskInstrumentsHeading: 'Desk Instruments',
+    deskInstrumentsSubheading: 'Optional draggable desk props (all off by default).',
+    deskInstrumentsEnableAll: 'Turn All On',
+    deskInstrumentsDisableAll: 'Turn All Off',
+    deskInstrumentCompassName: 'Brass Compass',
+    deskInstrumentCompassDesc: 'Cursor-tracking needle, fling inertia, and ratchet spin.',
+    deskInstrumentBellName: 'Brass Desk Bell',
+    deskInstrumentBellDesc: 'Spring plunger with bronze chime and shockwave rings.',
+    deskInstrumentCoinName: 'Syndicate Coin',
+    deskInstrumentCoinDesc: '3D Crest & Scales coin flip with weighted landing bounce.',
     honorsLabel: 'Distinctions',
     honorHighCouncil: 'High Council',
     honorVeteran: 'Elder · 180d+',
@@ -899,6 +1022,103 @@ const COPY: Record<Language, CopyBundle> = {
     modCopyReportBtn: 'Copy Report',
     modCopyReportDone: 'Report Copied',
     modExportSnapshotBtn: 'Export Backup Snapshot',
+    deskCompassLabel: 'Magnetic brass desk compass',
+    deskCompassHint: 'Drag or fling across desk · Tap to spin needle · Double-click to reset',
+    deskCoinLabel: 'Syndicate challenge coin',
+    deskCoinHint: 'Tap to flip coin · Drag or fling across desk · Double-click to reset',
+    deskCoinHeads: 'Crest',
+    deskCoinTails: 'Scales',
+    drawingMemberLabel: 'Drawing…',
+    deskBellLabel: 'Archival brass desk bell',
+    deskBellHint: 'Tap plunger to ring bell · Drag or fling across desk · Double-click to reset',
+    deskBellChimeCallout: 'Order',
+    censusBarLabel: 'Presence Census',
+    censusOfflineLabel: 'Offline',
+    credentialStampHint: 'Click seal to stamp & verify credential',
+    credentialVerifiedBadge: 'Verified · Archived',
+    pinMemberLabel: 'Pin Dossier',
+    unpinMemberLabel: 'Pinned',
+    pinnedStripTitle: 'Pinned Dossiers',
+    pinnedFilterOnlyLabel: 'Pinned Only',
+    chronicleRankBreakdownHeading: 'Rank Ledger Breakdown',
+    chronicleRankBreakdownHint: 'Click any rank to filter the Roster',
+    soundVolumeHeading: 'Acoustic Foley Gain',
+    soundVolumeSubheading: 'Adjust volume of parchment, brass, and clock foley.',
+    soundVolumeQuiet: 'Quiet',
+    soundVolumeStandard: 'Standard',
+    soundVolumeRich: 'Rich',
+    chronometerPulsePrefix: 'Live Guild Pulse',
+    chronometerPulseSummary: (m, o, v) => `${m} sworn · ${o} online · ${v} VC`,
+    rulesSignerPlaceholder: 'Sign your handle or initials…',
+    rulesSignedByLabel: (name, dateStr) => `Signed by ${name} · ${dateStr}`,
+    viewGridLabel: 'Cards',
+    compareTopTwoLabel: 'Duel #1 vs #2',
+    podiumDistinctionLabel: (place) => (place === 1 ? 'I' : place === 2 ? 'II' : 'III'),
+    modSubDispatch: 'Bot Dispatch',
+    modDispatchHeading: 'Bot Message & Embed Studio',
+    modDispatchSubheading:
+      'Send live text messages, custom styled Discord embeds, or interactive polls directly from the server bot.',
+    modDispatchChannelLabel: 'Target Channel',
+    modDispatchModeMessage: 'Message',
+    modDispatchModeEmbed: 'Rich Embed',
+    modDispatchModePoll: 'Discord Poll',
+    modDispatchContentLabel: 'Message Content',
+    modDispatchContentPlaceholder: 'Write message text, Discord markdown, or mentions…',
+    modDispatchReplyPlaceholder: 'Optional Reply Message ID…',
+    modDispatchSuppressMentions: 'Suppress @everyone / role pings',
+    modDispatchSendBtn: 'Send via Bot',
+    modDispatchPreviewLabel: 'Live Discord Preview',
+    modDispatchEmbedAuthorPlaceholder: 'Author header (optional)…',
+    modDispatchEmbedTitlePlaceholder: 'Embed title…',
+    modDispatchEmbedUrlPlaceholder: 'Title URL https://… (optional)',
+    modDispatchEmbedDescPlaceholder: 'Embed description body…',
+    modDispatchEmbedFooterPlaceholder: 'Footer caption…',
+    modDispatchEmbedThumbPlaceholder: 'Thumbnail image https://…',
+    modDispatchEmbedImagePlaceholder: 'Large banner image https://…',
+    modDispatchEmbedColorLabel: 'Accent Stripe',
+    modDispatchEmbedTimestampLabel: 'Include timestamp',
+    modDispatchFieldsHeading: 'Embed Fields',
+    modDispatchAddFieldBtn: 'Add Field',
+    modDispatchFieldNamePlaceholder: 'Field title',
+    modDispatchFieldValuePlaceholder: 'Field value',
+    modDispatchFieldInlineLabel: 'Inline',
+    modDispatchPresetsHeading: 'Quick Presets',
+    modDispatchSaveTemplatePlaceholder: 'Template name…',
+    modDispatchSaveTemplateBtn: 'Save Template',
+    modDispatchSavedTemplatesHeading: 'Saved Templates',
+    modDispatchPollQuestionPlaceholder: 'Poll question…',
+    modDispatchPollOptionPlaceholder: (index) => `Option ${index + 1}…`,
+    modDispatchPollAddOption: 'Add Option',
+    modDispatchPollDurationLabel: 'Duration',
+    modDispatchPollMultiLabel: 'Allow multiple choices',
+    modDispatchHistoryHeading: 'Sent Bot Dispatches',
+    modDispatchHistoryEmpty: 'No bot dispatches recorded from the panel yet.',
+    modDispatchEditBtn: 'Edit',
+    modDispatchSaveEditBtn: 'Save Edit',
+    modDispatchPinBtn: 'Pin',
+    modDispatchUnpinBtn: 'Unpin',
+    modDispatchDeleteBtn: 'Delete',
+    modDmGroupLabel: 'Direct Bot Message (DM)',
+    modDmPlaceholder: 'Send an official private DM from the bot to this member…',
+    modDmWrapEmbedLabel: 'Send as official framed embed',
+    modDmSendBtn: 'Send DM',
+    modChannelInspectorHeading: 'Channel Inspector & Bulk Purge',
+    modChannelInspectorSubheading:
+      'Inspect live channel messages, lock permissions, edit channel topics, or purge messages in bulk.',
+    modChannelLoadMsgsBtn: 'Load Messages',
+    modChannelLockBtn: 'Lock',
+    modChannelUnlockBtn: 'Unlock',
+    modChannelLockedStatus: 'Locked',
+    modChannelTopicPlaceholder: 'Edit channel topic…',
+    modChannelSaveTopicBtn: 'Save Topic',
+    modChannelPurgeCountPlaceholder: 'Count',
+    modChannelPurgeBtn: 'Purge',
+    modInviteGenHeading: 'Instant Invite Generator',
+    modInviteGenBtn: 'Create Invite',
+    modInviteMaxUsesLabel: 'Max Uses',
+    modInviteMaxAgeLabel: 'Expires',
+    modRoomDisconnectAll: 'Disconnect All',
+    modAuditFilterBot: 'Bot & Channels',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -1130,10 +1350,15 @@ const COPY: Record<Language, CopyBundle> = {
       { label: 'علامة القراءة', detail: 'اضغط أو اسحب الشريط العلوي لحفظ موضع القراءة والعودة إليه.' },
       { label: 'إيماءات الصفوف', detail: 'اضغط على العضو لنسخ المعرّف، أو اسحب يميناً لفتح ملفه.' },
       { label: 'الخيط المثقّل', detail: 'اسحب الخيط النحاسي أسفل اليمين لطيّ المخطوطة وإغلاقها.' },
+      { label: 'البوصلة النحاسية', detail: 'اسحب البوصلة وأفلتها بحركة سريعة فوق المكتب، واضغط لتدوير الإبرة أو نقرتين لإعادتها.' },
+      { label: 'عملة العائلة', detail: 'اضغط على العملة لقلبها ثلاثياً في الهواء أو اسحبها فوق المكتب، ونقرتين لإعادتها.' },
+      { label: 'جرس المكتب النحاسي', detail: 'اضغط على زر الجرس لإصدار رنين نحاسي، أو اسحبه فوق المكتب، ونقرتين لإعادته.' },
     ],
     deskGuideShortcuts: [
       { keyLabel: '/ أو ⌘K', detail: 'التركيز على البحث' },
       { keyLabel: '1 – 4', detail: 'التبديل بين الأعضاء، التفاعل، السجل، القوانين' },
+      { keyLabel: 'F', detail: 'سحب واختيار عضو عشوائياً' },
+      { keyLabel: 'G', detail: 'فتح إعدادات الرسومات والمكتب' },
       { keyLabel: 'L', detail: 'تفعيل عدسة الفحص 1.65x' },
       { keyLabel: 'T', detail: 'تبديل الوضع الداكن والأبيض' },
       { keyLabel: 'M', detail: 'كتم أو تشغيل الصوت التفاعلي' },
@@ -1316,9 +1541,9 @@ const COPY: Record<Language, CopyBundle> = {
     copiedLinkLabel: 'تم نسخ الرابط',
     readingScaleLabel: 'حجم النص',
     rulesEditedNotice: 'نسخة السيرفر المحدّثة',
-    graphicsSettingsLabel: 'الرسومات',
-    graphicsModalTitle: 'الرسومات والأداء',
-    graphicsModalSubheading: 'اختر مستوى المؤثرات البصرية المناسب للهاتف أو التابلت أو الكمبيوتر.',
+    graphicsSettingsLabel: 'الإعدادات',
+    graphicsModalTitle: 'إعدادات الرسومات والمكتب',
+    graphicsModalSubheading: 'اختر مستوى الأداء المناسب لجهازك وتحكم في أدوات المكتب الاختيارية.',
     graphicsPresetAutoTitle: 'ضبط تلقائي',
     graphicsPresetAutoDesc: (tierLabel) => `يتكيّف تلقائياً مع قدرات جهازك (${tierLabel})`,
     graphicsPresetLowTitle: 'منخفضة · للهاتف',
@@ -1345,6 +1570,16 @@ const COPY: Record<Language, CopyBundle> = {
     graphicsValueBalanced: 'متوازنة',
     graphicsValueFullShadows: 'كاملة',
     graphicsResetAutoLabel: 'استخدام الضبط التلقائي',
+    deskInstrumentsHeading: 'أدوات المكتب الفيزيائية',
+    deskInstrumentsSubheading: 'أدوات اختيارية قابلة للسحب والرمي (متوقفة افتراضياً).',
+    deskInstrumentsEnableAll: 'تشغيل الكل',
+    deskInstrumentsDisableAll: 'إيقاف الكل',
+    deskInstrumentCompassName: 'البوصلة النحاسية',
+    deskInstrumentCompassDesc: 'إبرة تتبع المؤشر مع رمي فيزيائي وتدوير سريع.',
+    deskInstrumentBellName: 'جرس المكتب النحاسي',
+    deskInstrumentBellDesc: 'زر نابض برنين نحاسي وموجات صوتية متوسعة.',
+    deskInstrumentCoinName: 'عملة العائلة',
+    deskInstrumentCoinDesc: 'قلب ثلاثي الأبعاد بين الشعار والميزان مع ارتداد واقعي.',
     honorsLabel: 'الأوسمة',
     honorHighCouncil: 'القيادة العليا',
     honorVeteran: 'مخضرم +180 يوم',
@@ -1381,6 +1616,103 @@ const COPY: Record<Language, CopyBundle> = {
     modCopyReportBtn: 'نسخ التقرير',
     modCopyReportDone: 'تم النسخ',
     modExportSnapshotBtn: 'تصدير نسخة احتياطية',
+    deskCompassLabel: 'بوصلة المكتب النحاسية المغناطيسية',
+    deskCompassHint: 'اسحبها أو ارمِها فوق المكتب · اضغط لتدوير الإبرة · نقرتان لإعادتها',
+    deskCoinLabel: 'عملة العائلة المعدنية',
+    deskCoinHint: 'اضغط لقلب العملة · اسحبها فوق المكتب · نقرتان لإعادتها',
+    deskCoinHeads: 'الشعار',
+    deskCoinTails: 'الميزان',
+    drawingMemberLabel: 'جاري السحب…',
+    deskBellLabel: 'جرس المكتب النحاسي',
+    deskBellHint: 'اضغط للرنين · اسحبه فوق المكتب · نقرتان لإعادته',
+    deskBellChimeCallout: 'حضور',
+    censusBarLabel: 'توزيع الحضور',
+    censusOfflineLabel: 'غير متصل',
+    credentialStampHint: 'اضغط على الختم لتوثيق البطاقة وختمها',
+    credentialVerifiedBadge: 'مُوثّق · محفوظ',
+    pinMemberLabel: 'تثبيت الملف',
+    unpinMemberLabel: 'مثبّت',
+    pinnedStripTitle: 'الملفات المثبتة',
+    pinnedFilterOnlyLabel: 'المثبتون فقط',
+    chronicleRankBreakdownHeading: 'توزيع رتب السجل',
+    chronicleRankBreakdownHint: 'اضغط على أي رتبة لتصفية الأعضاء',
+    soundVolumeHeading: 'مستوى الصوت التفاعلي',
+    soundVolumeSubheading: 'ضبط شدة أصوات الورق والنحاس والساعة.',
+    soundVolumeQuiet: 'هادئ',
+    soundVolumeStandard: 'قياسي',
+    soundVolumeRich: 'واضح',
+    chronometerPulsePrefix: 'نبض العائلة المباشر',
+    chronometerPulseSummary: (m, o, v) => `${m} عضو · ${o} متصل · ${v} فويس`,
+    rulesSignerPlaceholder: 'اكتب اسمك أو توقيعك…',
+    rulesSignedByLabel: (name, dateStr) => `وقّعه ${name} · ${dateStr}`,
+    viewGridLabel: 'بطاقات',
+    compareTopTwoLabel: 'مواجهة #1 ضد #2',
+    podiumDistinctionLabel: (place) => (place === 1 ? 'I' : place === 2 ? 'II' : 'III'),
+    modSubDispatch: 'رسائل البوت',
+    modDispatchHeading: 'استوديو رسائل البوت والإيمبد',
+    modDispatchSubheading:
+      'أرسل رسائل مباشرة أو إيمبد احترافي مخصص أو استطلاعات رأي تفاعلية عبر بوت السيرفر.',
+    modDispatchChannelLabel: 'القناة المستهدفة',
+    modDispatchModeMessage: 'رسالة نصية',
+    modDispatchModeEmbed: 'إيمبد منسّق',
+    modDispatchModePoll: 'استطلاع رأي',
+    modDispatchContentLabel: 'نص الرسالة',
+    modDispatchContentPlaceholder: 'اكتب نص الرسالة أو تنسيق ديسكورد أو المنشن…',
+    modDispatchReplyPlaceholder: 'معرّف رسالة للرد عليها (اختياري)…',
+    modDispatchSuppressMentions: 'منع إشعار @everyone والمنشن الجماعي',
+    modDispatchSendBtn: 'إرسال عبر البوت',
+    modDispatchPreviewLabel: 'معاينة مباشرة',
+    modDispatchEmbedAuthorPlaceholder: 'عنوان الكاتب بالأعلى (اختياري)…',
+    modDispatchEmbedTitlePlaceholder: 'عنوان الإيمبد…',
+    modDispatchEmbedUrlPlaceholder: 'رابط العنوان https://… (اختياري)',
+    modDispatchEmbedDescPlaceholder: 'وصف ومحتوى الإيمبد…',
+    modDispatchEmbedFooterPlaceholder: 'نص التذييل أسفل الإيمبد…',
+    modDispatchEmbedThumbPlaceholder: 'رابط الصورة المصغرة https://…',
+    modDispatchEmbedImagePlaceholder: 'رابط الصورة الكبيرة https://…',
+    modDispatchEmbedColorLabel: 'لون الشريط الجانبي',
+    modDispatchEmbedTimestampLabel: 'إرفاق الوقت والتاريخ',
+    modDispatchFieldsHeading: 'حقول الإيمبد',
+    modDispatchAddFieldBtn: 'إضافة حقل',
+    modDispatchFieldNamePlaceholder: 'عنوان الحقل',
+    modDispatchFieldValuePlaceholder: 'محتوى الحقل',
+    modDispatchFieldInlineLabel: 'متجاور',
+    modDispatchPresetsHeading: 'قوالب سريعة',
+    modDispatchSaveTemplatePlaceholder: 'اسم القالب…',
+    modDispatchSaveTemplateBtn: 'حفظ كقالب',
+    modDispatchSavedTemplatesHeading: 'القوالب المحفوظة',
+    modDispatchPollQuestionPlaceholder: 'سؤال الاستطلاع…',
+    modDispatchPollOptionPlaceholder: (index) => `الخيار ${index + 1}…`,
+    modDispatchPollAddOption: 'إضافة خيار',
+    modDispatchPollDurationLabel: 'المدة',
+    modDispatchPollMultiLabel: 'السماح باختيارات متعددة',
+    modDispatchHistoryHeading: 'سجل رسائل البوت المرسلة',
+    modDispatchHistoryEmpty: 'لم يتم إرسال رسائل عبر البوت من اللوحة بعد.',
+    modDispatchEditBtn: 'تعديل',
+    modDispatchSaveEditBtn: 'حفظ التعديل',
+    modDispatchPinBtn: 'تثبيت',
+    modDispatchUnpinBtn: 'إلغاء التثبيت',
+    modDispatchDeleteBtn: 'حذف',
+    modDmGroupLabel: 'رسالة خاصة من البوت (DM)',
+    modDmPlaceholder: 'أرسل رسالة رسمية خاصة من البوت لهذا العضو…',
+    modDmWrapEmbedLabel: 'إرسال داخل إطار إيمبد رسمي',
+    modDmSendBtn: 'إرسال خاص',
+    modChannelInspectorHeading: 'مراقب القنوات والمسح الجماعي',
+    modChannelInspectorSubheading:
+      'تصفح الرسائل الأخيرة، قفل القنوات، تعديل وصف القناة، أو حذف الرسائل دفعة واحدة.',
+    modChannelLoadMsgsBtn: 'جلب الرسائل',
+    modChannelLockBtn: 'قفل القناة',
+    modChannelUnlockBtn: 'فتح القناة',
+    modChannelLockedStatus: 'مقفلة',
+    modChannelTopicPlaceholder: 'تعديل وصف القناة…',
+    modChannelSaveTopicBtn: 'حفظ الوصف',
+    modChannelPurgeCountPlaceholder: 'العدد',
+    modChannelPurgeBtn: 'مسح جماعي',
+    modInviteGenHeading: 'منشئ روابط الدعوة الفورية',
+    modInviteGenBtn: 'إنشاء رابط دعوة',
+    modInviteMaxUsesLabel: 'أقصى استخدام',
+    modInviteMaxAgeLabel: 'ينتهي بعد',
+    modRoomDisconnectAll: 'إخراج الكل',
+    modAuditFilterBot: 'البوت والقنوات',
   },
 };
 

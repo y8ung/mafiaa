@@ -165,6 +165,63 @@ export interface DiscordTextChannel {
   name: string;
   position: number;
   rateLimitPerUser: number;
+  topic: string | null;
+  locked: boolean;
+}
+
+export interface DiscordEmbedFieldPayload {
+  name: string;
+  value: string;
+  inline?: boolean;
+}
+
+export interface DiscordEmbedDraft {
+  title: string;
+  description: string;
+  url: string;
+  colorHex: string;
+  authorName: string;
+  footerText: string;
+  thumbnailUrl: string;
+  imageUrl: string;
+  timestamp: boolean;
+  fields: DiscordEmbedFieldPayload[];
+}
+
+export interface BotDispatchEntry {
+  id: string;
+  channelId: string;
+  channelName: string;
+  messageId: string;
+  mode: 'message' | 'embed' | 'poll' | 'dm';
+  preview: string;
+  embedTitle: string | null;
+  pinned: boolean;
+  sentBy: string;
+  sentAt: string;
+  editedAt: string | null;
+}
+
+export interface BotEmbedTemplate {
+  id: string;
+  name: string;
+  content: string;
+  embed: DiscordEmbedDraft;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface DiscordChannelMessageItem {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorAvatarUrl: string | null;
+  isBot: boolean;
+  content: string;
+  embedCount: number;
+  embedTitle: string | null;
+  pinned: boolean;
+  timestamp: string;
 }
 
 export interface StaffNoteEntry {
@@ -192,6 +249,7 @@ export type ModAuditAction =
   | 'vc_move'
   | 'vc_room_mute'
   | 'vc_room_unmute'
+  | 'vc_room_disconnect'
   | 'timeout'
   | 'untimeout'
   | 'nick_change'
@@ -209,9 +267,20 @@ export type ModAuditAction =
   | 'announcement_clear'
   | 'sync_pull'
   | 'channel_slowmode'
+  | 'channel_lock'
+  | 'channel_topic'
+  | 'channel_purge'
+  | 'invite_create'
   | 'rules_update'
   | 'staff_note_add'
-  | 'staff_note_remove';
+  | 'staff_note_remove'
+  | 'bot_message'
+  | 'bot_embed'
+  | 'bot_poll'
+  | 'bot_dm'
+  | 'message_edit'
+  | 'message_delete'
+  | 'message_pin';
 
 export interface ModAuditEntry {
   id: string;
@@ -240,4 +309,6 @@ export interface ModOverviewPayload {
   bans: DiscordBanItem[];
   bansError: string | null;
   auditLog: ModAuditEntry[];
+  botDispatches: BotDispatchEntry[];
+  botTemplates: BotEmbedTemplate[];
 }

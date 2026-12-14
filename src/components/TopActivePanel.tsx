@@ -6,7 +6,7 @@ import {
   useReducedMotion,
   useSpring,
 } from 'motion/react';
-import { Check, Copy, Mic } from 'lucide-react';
+import { Check, Copy, Mic, Scale } from 'lucide-react';
 import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type { ActivityStats, SyndicateMember } from '../types/roster';
@@ -27,6 +27,7 @@ interface TopActivePanelProps {
   inviteOnlineCount?: number | null;
   copiedId: string | null;
   onCopyMember: (member: { id: string; username: string }) => void;
+  onComparePair?: (leftId: string, rightId: string) => void;
 }
 
 interface UnifiedActivityRow {
@@ -87,6 +88,7 @@ interface ActiveLeaderRowProps {
   isCopied: boolean;
   voiceFormatted: string;
   isLeader: boolean;
+  podiumDistinction?: string;
   isRtl: boolean;
   lang: Language;
   inVoiceBadge: string;
@@ -108,6 +110,7 @@ function ActiveLeaderRow({
   isCopied,
   voiceFormatted,
   isLeader,
+  podiumDistinction,
   isRtl,
   lang,
   inVoiceBadge,
@@ -185,17 +188,31 @@ function ActiveLeaderRow({
         delay: Math.min(idx * 0.035, 0.28),
         ease: [0.22, 1, 0.36, 1],
       }}
-      className={`relative ${isLeader ? 'border-b border-double border-neutral-300 dark:border-neutral-700' : ''}`}
+      className={`relative ${
+        isLeader
+          ? 'border-b border-double border-neutral-300 dark:border-neutral-700'
+          : podiumDistinction
+            ? 'border-b border-neutral-300/80 dark:border-neutral-700/80'
+            : ''
+      }`}
     >
-      {isLeader && (
+      {podiumDistinction && (
         <>
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1 left-0 z-10 h-2 w-2 border-t border-l border-neutral-950/55 dark:border-white/55"
+            className={`pointer-events-none absolute top-1 left-0 z-10 h-2 w-2 border-t border-l ${
+              isLeader
+                ? 'border-neutral-950/60 dark:border-white/60'
+                : 'border-neutral-950/30 dark:border-white/30'
+            }`}
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-0 bottom-1 z-10 h-2 w-2 border-r border-b border-neutral-950/55 dark:border-white/55"
+            className={`pointer-events-none absolute right-0 bottom-1 z-10 h-2 w-2 border-r border-b ${
+              isLeader
+                ? 'border-neutral-950/60 dark:border-white/60'
+                : 'border-neutral-950/30 dark:border-white/30'
+            }`}
           />
         </>
       )}
@@ -251,13 +268,22 @@ function ActiveLeaderRow({
 
         <div className="relative z-10 flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">
           <span
-            className={`w-6 shrink-0 border-e border-neutral-200 pe-1.5 font-mono text-[11px] tabular-nums transition-colors dark:border-neutral-800 sm:w-7 sm:pe-2 sm:text-xs ${
+            className={`shrink-0 border-e border-neutral-200 pe-1.5 font-mono text-[11px] tabular-nums transition-colors dark:border-neutral-800 sm:pe-2 sm:text-xs ${
+              podiumDistinction ? 'w-11 sm:w-12' : 'w-6 sm:w-7'
+            } ${
               isLeader
                 ? 'font-semibold text-neutral-950 dark:text-white'
-                : 'text-neutral-600 group-hover:text-neutral-950 dark:text-neutral-400 dark:group-hover:text-neutral-200'
+                : podiumDistinction
+                  ? 'font-medium text-neutral-800 dark:text-neutral-200'
+                  : 'text-neutral-600 group-hover:text-neutral-950 dark:text-neutral-400 dark:group-hover:text-neutral-200'
             }`}
           >
             {String(idx + 1).padStart(2, '0')}
+            {podiumDistinction && (
+              <span className="ms-1 font-display text-[10px] font-semibold text-neutral-600 dark:text-neutral-400">
+                · {podiumDistinction}
+              </span>
+            )}
           </span>
 
           {entry.avatarUrl ? (
@@ -333,18 +359,20 @@ function ActiveLeaderRow({
                     <Mic className="h-2.5 w-2.5" aria-hidden="true" />
                     <span>{entry.voiceChannelName || inVoiceBadge}</span>
                     {enableLoops && (
-                      <span aria-hidden="true" className="ms-0.5 inline-flex h-2.5 items-end gap-[1.5px]">
-                        {[0, 1].map((b) => (
+                      <span aria-hidden="true" className="ms-1 inline-flex h-2.5 items-end gap-[2px]">
+                        {[0, 1, 2].map((b) => (
                           <motion.span
                             key={b}
-                            animate={{ scaleY: [0.35, 1, 0.4] }}
+                            animate={{
+                              scaleY: b === 1 ? [0.35, 1, 0.45, 0.85, 0.35] : [0.5, 0.9, 0.3, 1, 0.5],
+                            }}
                             transition={{
-                              duration: 0.65 + b * 0.16,
+                              duration: 0.72 + b * 0.14,
                               repeat: Infinity,
                               ease: 'easeInOut',
-                              delay: b * 0.12,
+                              delay: b * 0.11,
                             }}
-                            className="h-2 w-[1.5px] origin-bottom bg-current"
+                            className="h-2.5 w-[1.5px] origin-bottom bg-current"
                           />
                         ))}
                       </span>
@@ -463,6 +491,7 @@ export function TopActivePanel({
   inviteOnlineCount,
   copiedId,
   onCopyMember,
+  onComparePair,
 }: TopActivePanelProps) {
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
@@ -935,26 +964,45 @@ export function TopActivePanel({
           </div>
 
           {activeList.length > 0 && (
-            <PhysicalButton
-              onClick={() => void handleCopyLeaderboard()}
-              magneticStrength={1.8}
-              tiltStrength={6}
-              hapticMs={7}
-              soundMode="none"
-              className="btn-keycap min-h-[36px] shrink-0 cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-            >
-              {copiedBoard ? (
-                <>
-                  <Check className="relative z-10 h-3 w-3" />
-                  <span className="relative z-10">{copy.copiedLabel}</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="relative z-10 h-3 w-3" />
-                  <span className="relative z-10">{copy.copyLeaderboardLabel}</span>
-                </>
+            <div className="flex flex-wrap items-center gap-2">
+              {onComparePair && activeList.length >= 2 && (
+                <PhysicalButton
+                  onClick={() => {
+                    soundEngine.playCardShuffle();
+                    onComparePair(activeList[0].id, activeList[1].id);
+                  }}
+                  magneticStrength={1.8}
+                  tiltStrength={6}
+                  hapticMs={7}
+                  soundMode="none"
+                  className="btn-keycap min-h-[36px] shrink-0 cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                >
+                  <Scale className="relative z-10 h-3 w-3" />
+                  <span className="relative z-10">{copy.compareTopTwoLabel}</span>
+                </PhysicalButton>
               )}
-            </PhysicalButton>
+
+              <PhysicalButton
+                onClick={() => void handleCopyLeaderboard()}
+                magneticStrength={1.8}
+                tiltStrength={6}
+                hapticMs={7}
+                soundMode="none"
+                className="btn-keycap min-h-[36px] shrink-0 cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+              >
+                {copiedBoard ? (
+                  <>
+                    <Check className="relative z-10 h-3 w-3" />
+                    <span className="relative z-10">{copy.copiedLabel}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="relative z-10 h-3 w-3" />
+                    <span className="relative z-10">{copy.copyLeaderboardLabel}</span>
+                  </>
+                )}
+              </PhysicalButton>
+            </div>
           )}
         </div>
       </div>
@@ -1087,6 +1135,7 @@ export function TopActivePanel({
                 isCopied={copiedId === entry.id}
                 voiceFormatted={formatVoiceDuration(periodVoiceMins, lang)}
                 isLeader={idx === 0}
+                podiumDistinction={idx < 3 ? copy.podiumDistinctionLabel(idx + 1) : undefined}
                 isRtl={isRtl}
                 lang={lang}
                 inVoiceBadge={copy.inVoiceBadge}

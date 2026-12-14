@@ -17,6 +17,9 @@ interface ServerChronometerProps {
   lang: Language;
   createdAtIso: string;
   isGlobalMuted: boolean;
+  memberCount?: number;
+  onlineCount?: number;
+  voiceCount?: number;
 }
 
 interface ElapsedBreakdown {
@@ -309,8 +312,14 @@ export function ServerChronometer({
   lang,
   createdAtIso,
   isGlobalMuted,
+  memberCount = 0,
+  onlineCount = 0,
+  voiceCount = 0,
 }: ServerChronometerProps) {
   const copy = getCopy(lang);
+  const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enablePulseBars = !prefersReducedMotion && features.ambientLoops;
   const createdMs = useMemo(() => {
     const parsed = Date.parse(createdAtIso);
     return Number.isFinite(parsed) ? parsed : Date.parse('2026-12-09T20:41:23.758Z');
@@ -318,7 +327,7 @@ export function ServerChronometer({
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [windCount, setWindCount] = useState(0);
-  const [mode, setMode] = useState<'age' | 'anniversary'>('age');
+  const [mode, setMode] = useState<'age' | 'anniversary' | 'pulse'>('age');
   const [tickEnabled, setTickEnabled] = useState(() => {
     if (typeof window === 'undefined') return true;
     return window.localStorage.getItem('mafia-timer-tick') !== 'off';
@@ -371,12 +380,16 @@ export function ServerChronometer({
   };
 
   const handleCycleMode = () => {
-    const next = mode === 'age' ? 'anniversary' : 'age';
+    const next = mode === 'age' ? 'anniversary' : mode === 'anniversary' ? 'pulse' : 'age';
     setMode(next);
     triggerHaptic(6);
     soundEngine.unlock();
-    soundEngine.playBrassDetent(next === 'anniversary' ? 2 : 0);
-    soundEngine.playOdometerCascade();
+    if (next === 'pulse') {
+      soundEngine.playGuildPulsePing();
+    } else {
+      soundEngine.playBrassDetent(next === 'anniversary' ? 2 : 0);
+      soundEngine.playOdometerCascade();
+    }
   };
 
   return (
@@ -399,7 +412,9 @@ export function ServerChronometer({
           <span className="truncate font-mono text-[9.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400 sm:tracking-[0.16em]">
             {mode === 'anniversary'
               ? copy.chronometerAnniversaryPrefix
-              : `${copy.serverFoundedPrefix} ${foundedFormatted}`}
+              : mode === 'pulse'
+                ? copy.chronometerPulsePrefix
+                : `${copy.serverFoundedPrefix} ${foundedFormatted}`}
           </span>
 
           <PhysicalButton
@@ -426,26 +441,51 @@ export function ServerChronometer({
           onClick={handleCycleMode}
           aria-label={copy.chronometerAgeToggleHint}
           title={copy.chronometerAgeToggleHint}
-          dir="ltr"
+          dir={mode === 'pulse' ? undefined : 'ltr'}
           className="mt-0.5 flex cursor-pointer items-baseline gap-1.5 rounded-sm text-start transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:gap-2"
         >
-          <OdometerUnit
-            value={displayed.days}
-            suffix="d"
-            padLength={Math.max(2, String(displayed.days).length)}
-          />
-          <span aria-hidden="true" className="font-mono text-[10px] text-neutral-500 dark:text-neutral-600">
-            ·
-          </span>
-          <OdometerUnit value={displayed.hours} suffix="h" />
-          <span aria-hidden="true" className="font-mono text-[10px] text-neutral-500 dark:text-neutral-600">
-            ·
-          </span>
-          <OdometerUnit value={displayed.minutes} suffix="m" />
-          <span aria-hidden="true" className="font-mono text-[10px] text-neutral-500 dark:text-neutral-600">
-            ·
-          </span>
-          <OdometerUnit value={displayed.seconds} suffix="s" />
+          {mode === 'pulse' ? (
+            <span className="inline-flex items-center gap-2 font-mono text-[11.5px] font-medium text-neutral-950 tabular-nums dark:text-white">
+              <span>{copy.chronometerPulseSummary(memberCount, onlineCount, voiceCount)}</span>
+              {voiceCount > 0 && enablePulseBars && (
+                <span aria-hidden="true" className="inline-flex h-2.5 items-end gap-[2px]">
+                  {[0, 1, 2].map((bar) => (
+                    <motion.span
+                      key={bar}
+                      animate={{ scaleY: [0.35, 1, 0.45] }}
+                      transition={{
+                        duration: 0.72 + bar * 0.14,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                        delay: bar * 0.12,
+                      }}
+                      className="h-2.5 w-[1.5px] origin-bottom bg-neutral-950 dark:bg-white"
+                    />
+                  ))}
+                </span>
+              )}
+            </span>
+          ) : (
+            <>
+              <OdometerUnit
+                value={displayed.days}
+                suffix="d"
+                padLength={Math.max(2, String(displayed.days).length)}
+              />
+              <span aria-hidden="true" className="font-mono text-[10px] text-neutral-500 dark:text-neutral-600">
+                ·
+              </span>
+              <OdometerUnit value={displayed.hours} suffix="h" />
+              <span aria-hidden="true" className="font-mono text-[10px] text-neutral-500 dark:text-neutral-600">
+                ·
+              </span>
+              <OdometerUnit value={displayed.minutes} suffix="m" />
+              <span aria-hidden="true" className="font-mono text-[10px] text-neutral-500 dark:text-neutral-600">
+                ·
+              </span>
+              <OdometerUnit value={displayed.seconds} suffix="s" />
+            </>
+          )}
         </button>
 
         <div

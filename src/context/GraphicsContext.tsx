@@ -22,13 +22,29 @@ export interface GraphicsFeatures {
   ambientLoops: boolean;
 }
 
+export interface DeskInstrumentsSettings {
+  compass: boolean;
+  bell: boolean;
+  coin: boolean;
+}
+
+export const DEFAULT_DESK_INSTRUMENTS: DeskInstrumentsSettings = {
+  compass: false,
+  bell: false,
+  coin: false,
+};
+
 interface GraphicsContextValue {
   preference: GraphicsPreference;
   setPreference: (next: GraphicsPreference) => void;
   features: GraphicsFeatures;
+  deskInstruments: DeskInstrumentsSettings;
+  setDeskInstrument: (key: keyof DeskInstrumentsSettings, enabled: boolean) => void;
+  setAllDeskInstruments: (enabled: boolean) => void;
 }
 
 const STORAGE_KEY = 'mafia-graphics';
+const DESK_STORAGE_KEY = 'mafia-desk-instruments';
 
 export function detectRecommendedGraphicsTier(): GraphicsTier {
   if (typeof window === 'undefined') return 'high';
@@ -120,6 +136,9 @@ const GraphicsContext = createContext<GraphicsContextValue>({
   preference: 'auto',
   setPreference: () => {},
   features: DEFAULT_FEATURES,
+  deskInstruments: DEFAULT_DESK_INSTRUMENTS,
+  setDeskInstrument: () => {},
+  setAllDeskInstruments: () => {},
 });
 
 function readStoredPreference(): GraphicsPreference {
@@ -134,8 +153,27 @@ function readStoredPreference(): GraphicsPreference {
   return 'auto';
 }
 
+function readStoredDeskInstruments(): DeskInstrumentsSettings {
+  if (typeof window === 'undefined') return DEFAULT_DESK_INSTRUMENTS;
+  try {
+    const raw = window.localStorage.getItem(DESK_STORAGE_KEY);
+    if (!raw) return DEFAULT_DESK_INSTRUMENTS;
+    const parsed = JSON.parse(raw) as Partial<DeskInstrumentsSettings>;
+    return {
+      compass: parsed.compass === true,
+      bell: parsed.bell === true,
+      coin: parsed.coin === true,
+    };
+  } catch {
+  }
+  return DEFAULT_DESK_INSTRUMENTS;
+}
+
 export function GraphicsProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<GraphicsPreference>(readStoredPreference);
+  const [deskInstruments, setDeskInstrumentsState] = useState<DeskInstrumentsSettings>(
+    readStoredDeskInstruments,
+  );
   const [autoDetectedTier, setAutoDetectedTier] = useState<GraphicsTier>(detectRecommendedGraphicsTier);
 
   useEffect(() => {
@@ -169,13 +207,40 @@ export function GraphicsProvider({ children }: { children: ReactNode }) {
     }
   }, [features.tier, preference]);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(DESK_STORAGE_KEY, JSON.stringify(deskInstruments));
+      } catch {
+      }
+    }
+  }, [deskInstruments]);
+
   const setPreference = useCallback((next: GraphicsPreference) => {
     setPreferenceState(next);
   }, []);
 
+  const setDeskInstrument = useCallback(
+    (key: keyof DeskInstrumentsSettings, enabled: boolean) => {
+      setDeskInstrumentsState((prev) => (prev[key] === enabled ? prev : { ...prev, [key]: enabled }));
+    },
+    [],
+  );
+
+  const setAllDeskInstruments = useCallback((enabled: boolean) => {
+    setDeskInstrumentsState({ compass: enabled, bell: enabled, coin: enabled });
+  }, []);
+
   const value = useMemo<GraphicsContextValue>(
-    () => ({ preference, setPreference, features }),
-    [preference, setPreference, features],
+    () => ({
+      preference,
+      setPreference,
+      features,
+      deskInstruments,
+      setDeskInstrument,
+      setAllDeskInstruments,
+    }),
+    [preference, setPreference, features, deskInstruments, setDeskInstrument, setAllDeskInstruments],
   );
 
   return <GraphicsContext.Provider value={value}>{children}</GraphicsContext.Provider>;

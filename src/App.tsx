@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Moon, Shield, ShieldCheck, SlidersHorizontal, Sun, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { GraphicsProvider } from './context/GraphicsContext';
+import { GraphicsProvider, useGraphics } from './context/GraphicsContext';
 import { ArchivalAtmosphere } from './components/ArchivalAtmosphere';
+import { DeskCompass } from './components/DeskCompass';
+import { DeskServiceBell } from './components/DeskServiceBell';
+import { DeskSyndicateCoin } from './components/DeskSyndicateCoin';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 import { OwnerAuthModal } from './components/OwnerAuthModal';
 import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
@@ -59,6 +62,7 @@ function AppContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [hasError, setHasError] = useState(false);
+  const { deskInstruments } = useGraphics();
   const [authStatus, setAuthStatus] = useState<AuthStatusPayload>(DEFAULT_AUTH_STATUS);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isGraphicsModalOpen, setIsGraphicsModalOpen] = useState(false);
@@ -241,6 +245,14 @@ function AppContent() {
         triggerHaptic(6);
         soundEngine.playToggleSwitch(next === 'light');
         applyTheme(next);
+      } else if (key === 'g') {
+        e.preventDefault();
+        setIsGraphicsModalOpen((prev) => {
+          const next = !prev;
+          triggerHaptic(6);
+          soundEngine.playDrawerShift(next);
+          return next;
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -251,6 +263,18 @@ function AppContent() {
     soundEngine.playPageTurn();
     void fetchSyncedMembers({ manual: true });
   };
+
+  const liveChronoMembers =
+    roster.members.length > 0 ? roster.members.length : (roster.inviteMemberCount ?? 0);
+  const liveChronoVoice = Math.max(
+    roster.activityStats?.activeInVoiceNow ?? 0,
+    roster.members.filter((m) => m.inVoice).length,
+  );
+  const liveChronoOnline =
+    roster.inviteOnlineCount ??
+    roster.members.filter(
+      (m) => m.inVoice || (m.status && m.status !== 'offline' && m.status !== 'unknown'),
+    ).length;
 
   const copy = getCopy(lang);
 
@@ -454,6 +478,9 @@ function AppContent() {
               lang={lang}
               createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
               isGlobalMuted={isMuted}
+              memberCount={liveChronoMembers}
+              onlineCount={liveChronoOnline}
+              voiceCount={liveChronoVoice}
             />
           </div>
         </div>
@@ -464,6 +491,9 @@ function AppContent() {
               lang={lang}
               createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}
               isGlobalMuted={isMuted}
+              memberCount={liveChronoMembers}
+              onlineCount={liveChronoOnline}
+              voiceCount={liveChronoVoice}
             />
           </div>
           <ScrollArtifact
@@ -499,6 +529,9 @@ function AppContent() {
               setIsGraphicsModalOpen(true);
             }}
           />
+          {deskInstruments.compass && <DeskCompass lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.bell && <DeskServiceBell lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.coin && <DeskSyndicateCoin lang={lang} isScrollOpen={isOpen} />}
         </main>
 
         <OwnerAuthModal

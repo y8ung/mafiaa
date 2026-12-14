@@ -16,6 +16,7 @@ interface ChroniclePanelProps {
   copiedId: string | null;
   onCopyMember: (member: { id: string; username: string }) => void;
   onInspectCredential: (member: SyndicateMember) => void;
+  onFilterRole?: (role: string) => void;
 }
 
 type TimelineOrder = 'newest' | 'oldest';
@@ -52,6 +53,7 @@ export function ChroniclePanel({
   copiedId,
   onCopyMember,
   onInspectCredential,
+  onFilterRole,
 }: ChroniclePanelProps) {
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
@@ -119,6 +121,30 @@ export function ChroniclePanel({
     const sum = chronologicalMembers.reduce((acc, item) => acc + item.daysInFamily, 0);
     return Math.round(sum / chronologicalMembers.length);
   }, [chronologicalMembers]);
+
+  const rankBreakdown = useMemo(() => {
+    const counts = new Map<string, { role: string; count: number; minRank: number }>();
+    for (const m of members) {
+      const role = m.primaryRole?.trim() || 'Associate';
+      const existing = counts.get(role);
+      if (existing) {
+        existing.count += 1;
+        if (m.rankOrder < existing.minRank) existing.minRank = m.rankOrder;
+      } else {
+        counts.set(role, { role, count: 1, minRank: m.rankOrder });
+      }
+    }
+    const list = Array.from(counts.values())
+      .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.minRank - b.minRank))
+      .slice(0, 6);
+    const maxCount = Math.max(1, ...list.map((r) => r.count));
+    const totalMembers = Math.max(1, members.length);
+    return list.map((r) => ({
+      ...r,
+      barPct: (r.count / maxCount) * 100,
+      sharePct: Math.round((r.count / totalMembers) * 100),
+    }));
+  }, [members]);
 
   const totalMessages =
     activityStats?.totalMessagesTotal ??
@@ -323,6 +349,69 @@ export function ChroniclePanel({
               />
             </motion.button>
           ))}
+        </section>
+      )}
+
+      {/* Rank Ledger Breakdown */}
+      {rankBreakdown.length > 1 && (
+        <section
+          aria-label={copy.chronicleRankBreakdownHeading}
+          className="border-b border-neutral-200 py-5 dark:border-neutral-800"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3.5">
+            <h3 className="font-mono text-[10.5px] tracking-[0.16em] text-neutral-700 uppercase dark:text-neutral-300">
+              {copy.chronicleRankBreakdownHeading}
+            </h3>
+            <span className="font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
+              {copy.chronicleRankBreakdownHint}
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {rankBreakdown.map((tier, idx) => (
+              <button
+                key={tier.role}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(6);
+                  soundEngine.playBrassDetent(1);
+                  onFilterRole?.(tier.role);
+                }}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') soundEngine.playHoverTick();
+                }}
+                className="group block w-full cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+              >
+                <div className="flex items-baseline justify-between gap-3 text-xs">
+                  <span
+                    dir="auto"
+                    className="truncate font-display text-base font-semibold text-neutral-900 transition-colors group-hover:text-neutral-950 dark:text-neutral-100 dark:group-hover:text-white"
+                  >
+                    {tier.role}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-neutral-600 tabular-nums dark:text-neutral-400">
+                    {tier.count} · {tier.sharePct}%
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-[1px] bg-neutral-200/80 dark:bg-neutral-800/80">
+                  <motion.div
+                    initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{
+                      duration: 0.55,
+                      delay: Math.min(idx * 0.05, 0.25),
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    style={{
+                      width: `${tier.barPct}%`,
+                      transformOrigin: isRtl ? 'right' : 'left',
+                    }}
+                    className="h-full bg-neutral-900 transition-colors group-hover:bg-neutral-950 dark:bg-neutral-300 dark:group-hover:bg-white"
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
         </section>
       )}
 

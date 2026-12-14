@@ -1,10 +1,22 @@
+export type SoundVolumeLevel = 'quiet' | 'standard' | 'rich';
+
+const VOLUME_GAINS: Record<SoundVolumeLevel, number> = {
+  quiet: 0.42,
+  standard: 0.94,
+  rich: 1.32,
+};
+
 class ArchivalSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: AudioNode | null = null;
+  private outputGainNode: GainNode | null = null;
   private reverbSend: AudioNode | null = null;
   private paperBuffer: AudioBuffer | null = null;
   private muted = false;
+  private volumeLevel: SoundVolumeLevel = 'standard';
   private lastHoverAt = 0;
+  private lastKeyAt = 0;
+  private lastSlideSoundAt = 0;
 
   // Continuous velocity-modulated physical motion bed (no spammy overlapping bursts)
   private motionLoopStarted = false;
@@ -19,6 +31,10 @@ class ArchivalSoundEngine {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('mafia-sound');
       this.muted = saved === 'off';
+      const savedVol = window.localStorage.getItem('mafia-sound-volume');
+      if (savedVol === 'quiet' || savedVol === 'standard' || savedVol === 'rich') {
+        this.volumeLevel = savedVol;
+      }
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           this.silenceMotionBed();
@@ -38,6 +54,20 @@ class ArchivalSoundEngine {
     }
     if (muted) {
       this.silenceMotionBed();
+    }
+  }
+
+  public getVolumeLevel(): SoundVolumeLevel {
+    return this.volumeLevel;
+  }
+
+  public setVolumeLevel(level: SoundVolumeLevel): void {
+    this.volumeLevel = level;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('mafia-sound-volume', level);
+    }
+    if (this.ctx && this.outputGainNode) {
+      this.outputGainNode.gain.setTargetAtTime(VOLUME_GAINS[level], this.ctx.currentTime, 0.04);
     }
   }
 
@@ -73,35 +103,45 @@ class ArchivalSoundEngine {
       try {
         const ctx = new AudioCtx();
         const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-18, ctx.currentTime);
+        compressor.threshold.setValueAtTime(-16, ctx.currentTime);
         compressor.knee.setValueAtTime(14, ctx.currentTime);
-        compressor.ratio.setValueAtTime(4, ctx.currentTime);
+        compressor.ratio.setValueAtTime(3.6, ctx.currentTime);
         compressor.attack.setValueAtTime(0.003, ctx.currentTime);
         compressor.release.setValueAtTime(0.18, ctx.currentTime);
 
         const master = ctx.createGain();
-        master.gain.setValueAtTime(0.92, ctx.currentTime);
+        master.gain.setValueAtTime(VOLUME_GAINS[this.volumeLevel], ctx.currentTime);
+        this.outputGainNode = master;
+
+        // Subtle warm archive room body shelf + silk ceiling
+        const bodyShelf = ctx.createBiquadFilter();
+        bodyShelf.type = 'lowshelf';
+        bodyShelf.frequency.setValueAtTime(210, ctx.currentTime);
+        bodyShelf.gain.setValueAtTime(1.6, ctx.currentTime);
 
         const warmth = ctx.createBiquadFilter();
         warmth.type = 'lowpass';
-        warmth.frequency.setValueAtTime(6600, ctx.currentTime);
+        warmth.frequency.setValueAtTime(7200, ctx.currentTime);
         warmth.Q.setValueAtTime(0.5, ctx.currentTime);
 
+        bodyShelf.connect(warmth);
         warmth.connect(compressor);
         compressor.connect(master);
         master.connect(ctx.destination);
 
-        // Short 0.42s velvet-room convolution reverb
-        const reverbLen = Math.floor(ctx.sampleRate * 0.42);
+        // Warm 0.52s oak-and-velvet study room convolution reverb
+        const reverbLen = Math.floor(ctx.sampleRate * 0.52);
         const ir = ctx.createBuffer(2, reverbLen, ctx.sampleRate);
         for (let ch = 0; ch < 2; ch++) {
           const channel = ir.getChannelData(ch);
           let lp = 0;
           for (let i = 0; i < reverbLen; i++) {
-            const env = Math.pow(1 - i / reverbLen, 2.8);
+            const env = Math.pow(1 - i / reverbLen, 2.55);
             const raw = (Math.random() * 2 - 1) * env;
-            lp = lp * 0.65 + raw * 0.35;
-            channel[i] = lp;
+            lp = lp * 0.62 + raw * 0.38;
+            // Subtle early reflection cluster in first 45ms
+            const early = i < ctx.sampleRate * 0.045 && i % 420 < 8 ? 0.25 : 1;
+            channel[i] = lp * early;
           }
         }
 
@@ -109,12 +149,12 @@ class ArchivalSoundEngine {
         convolver.buffer = ir;
 
         const reverbReturn = ctx.createGain();
-        reverbReturn.gain.setValueAtTime(0.24, ctx.currentTime);
+        reverbReturn.gain.setValueAtTime(0.26, ctx.currentTime);
         convolver.connect(reverbReturn);
-        reverbReturn.connect(warmth);
+        reverbReturn.connect(bodyShelf);
 
         this.ctx = ctx;
-        this.masterGain = warmth;
+        this.masterGain = bodyShelf;
         this.reverbSend = convolver;
       } catch {
         return null;
@@ -129,37 +169,42 @@ class ArchivalSoundEngine {
     return { ctx: this.ctx, dry: this.masterGain, wet: this.reverbSend };
   }
 
-  /** Organic heavy-parchment / linen fiber noise buffer */
+  /** Stereo organic heavy-parchment / linen fiber noise buffer with subtle fiber crackles */
   private getPaperBuffer(ctx: AudioContext): AudioBuffer {
     if (this.paperBuffer && this.paperBuffer.sampleRate === ctx.sampleRate) {
       return this.paperBuffer;
     }
 
-    // Make seamless looping buffer (~3 seconds)
     const length = Math.floor(ctx.sampleRate * 3);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
 
-    let brown = 0;
-    let smooth = 0;
-    for (let i = 0; i < length; i++) {
-      const white = Math.random() * 2 - 1;
-      brown = (brown + 0.03 * white) / 1.03;
-      const angle = (i / length) * Math.PI * 2;
-      const fiber = 0.78 + 0.22 * Math.sin(angle * 19) * Math.cos(angle * 47);
-      const sample = (brown * 2.5 + white * 0.13) * fiber;
-      smooth = smooth * 0.44 + sample * 0.56;
-      data[i] = Math.max(-1, Math.min(1, smooth * 0.45));
-    }
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let brown = 0;
+      let smooth = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        brown = (brown + 0.032 * white) / 1.032;
+        const angle = (i / length) * Math.PI * 2;
+        const fiber =
+          0.76 +
+          0.24 * Math.sin(angle * (19 + ch * 4)) * Math.cos(angle * (47 - ch * 7));
+        // Occasional soft cotton-paper grain pop
+        const crackle = Math.random() > 0.9965 ? (Math.random() * 2 - 1) * 0.22 : 0;
+        const sample = (brown * 2.55 + white * 0.14 + crackle) * fiber;
+        smooth = smooth * 0.42 + sample * 0.58;
+        data[i] = Math.max(-1, Math.min(1, smooth * 0.46));
+      }
 
-    // Crossfade start & end 2048 samples for click-free seamless looping
-    const fade = Math.min(2048, Math.floor(length / 8));
-    for (let i = 0; i < fade; i++) {
-      const k = i / fade;
-      const tailIdx = length - fade + i;
-      const blended = data[i] * k + data[tailIdx] * (1 - k);
-      data[i] = blended;
-      data[tailIdx] = blended;
+      // Crossfade start & end 2048 samples for click-free seamless looping
+      const fade = Math.min(2048, Math.floor(length / 8));
+      for (let i = 0; i < fade; i++) {
+        const k = i / fade;
+        const tailIdx = length - fade + i;
+        const blended = data[i] * k + data[tailIdx] * (1 - k);
+        data[i] = blended;
+        data[tailIdx] = blended;
+      }
     }
 
     this.paperBuffer = buffer;
@@ -225,6 +270,25 @@ class ArchivalSoundEngine {
     }
   }
 
+  private routeWithPan(
+    ctx: AudioContext,
+    source: AudioNode,
+    dry: AudioNode,
+    wet: AudioNode,
+    panX = 0,
+  ): void {
+    if (typeof ctx.createStereoPanner === 'function' && Math.abs(panX) > 0.01) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-0.75, Math.min(0.75, panX)), ctx.currentTime);
+      source.connect(panner);
+      panner.connect(dry);
+      panner.connect(wet);
+    } else {
+      source.connect(dry);
+      source.connect(wet);
+    }
+  }
+
   /**
    * Continuous, spatial physical glide sound driven by mouse or phone movement speed.
    * Smoothly fades to silence when still — never spams overlapping clips.
@@ -239,14 +303,13 @@ class ArchivalSoundEngine {
     }
 
     const t = this.ctx.currentTime;
-    // Ignore tiny sensor jitter below threshold
     const activeSpeed = Math.max(0, speed - 0.004);
     const norm = Math.min(1, activeSpeed / 0.09);
 
-    const targetBodyGain = norm > 0.01 ? 0.004 + norm * 0.075 : 0.0001;
+    const targetBodyGain = norm > 0.01 ? 0.004 + norm * 0.072 : 0.0001;
     const targetAirGain = norm > 0.01 ? 0.001 + norm * 0.032 : 0.0001;
-    const targetBodyFreq = 200 + norm * 520;
-    const targetAirFreq = 650 + norm * 1250;
+    const targetBodyFreq = 200 + norm * 540;
+    const targetAirFreq = 680 + norm * 1300;
     const clampedPan = Math.max(-0.55, Math.min(0.55, panX * 0.45));
 
     this.motionBodyGain.gain.setTargetAtTime(targetBodyGain, t, 0.055);
@@ -255,7 +318,6 @@ class ArchivalSoundEngine {
     this.motionAirFilter.frequency.setTargetAtTime(targetAirFreq, t, 0.06);
     this.motionPanner?.pan.setTargetAtTime(clampedPan, t, 0.07);
 
-    // Ensure complete silence shortly after movement stops
     if (this.motionIdleTimer !== null) {
       window.clearTimeout(this.motionIdleTimer);
     }
@@ -264,7 +326,7 @@ class ArchivalSoundEngine {
     }, 110);
   }
 
-  /** Helper: warm felt-piano / muted bell note */
+  /** Helper: warm felt-piano / muted bell note with gentle harmonic bloom */
   private playFeltNote(
     ctx: AudioContext,
     dry: AudioNode,
@@ -273,45 +335,90 @@ class ArchivalSoundEngine {
     startTime: number,
     duration: number,
     peakGain: number,
+    panX = 0,
   ): void {
     const fundamental = ctx.createOscillator();
     const harmonic = ctx.createOscillator();
+    const fifth = ctx.createOscillator();
     fundamental.type = 'sine';
     harmonic.type = 'triangle';
+    fifth.type = 'sine';
 
     fundamental.frequency.setValueAtTime(freq, startTime);
     harmonic.frequency.setValueAtTime(freq * 2, startTime);
+    fifth.frequency.setValueAtTime(freq * 3, startTime);
 
     const toneFilter = ctx.createBiquadFilter();
     toneFilter.type = 'lowpass';
-    toneFilter.frequency.setValueAtTime(Math.min(2500, freq * 3.1), startTime);
-    toneFilter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.25), startTime + duration);
+    toneFilter.frequency.setValueAtTime(Math.min(2800, freq * 3.3), startTime);
+    toneFilter.frequency.exponentialRampToValueAtTime(Math.max(360, freq * 1.2), startTime + duration);
 
     const harmGain = ctx.createGain();
-    harmGain.gain.setValueAtTime(0.16, startTime);
-    harmGain.gain.exponentialRampToValueAtTime(0.02, startTime + duration * 0.6);
+    harmGain.gain.setValueAtTime(0.18, startTime);
+    harmGain.gain.exponentialRampToValueAtTime(0.015, startTime + duration * 0.55);
+
+    const fifthGain = ctx.createGain();
+    fifthGain.gain.setValueAtTime(0.045, startTime);
+    fifthGain.gain.exponentialRampToValueAtTime(0.003, startTime + duration * 0.35);
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(peakGain, startTime + 0.015);
-    env.gain.exponentialRampToValueAtTime(peakGain * 0.34, startTime + duration * 0.38);
+    env.gain.linearRampToValueAtTime(peakGain, startTime + 0.014);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.32, startTime + duration * 0.38);
     env.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
     fundamental.connect(toneFilter);
     harmonic.connect(harmGain);
     harmGain.connect(toneFilter);
+    fifth.connect(fifthGain);
+    fifthGain.connect(toneFilter);
     toneFilter.connect(env);
 
-    env.connect(dry);
-    env.connect(wet);
+    this.routeWithPan(ctx, env, dry, wet, panX);
 
     fundamental.start(startTime);
     harmonic.start(startTime);
+    fifth.start(startTime);
     fundamental.stop(startTime + duration + 0.02);
     harmonic.stop(startTime + duration + 0.02);
+    fifth.stop(startTime + duration + 0.02);
   }
 
-  /** Helper: solid damped wood/brass knock */
+  /** Helper: antique brass / jewel-pivot metallic resonance using inharmonic modal partials */
+  private playBrassResonance(
+    ctx: AudioContext,
+    dry: AudioNode,
+    wet: AudioNode,
+    baseFreq: number,
+    startTime: number,
+    duration: number,
+    peakGain: number,
+    panX = 0,
+  ): void {
+    const modes = [
+      { ratio: 1, amp: 1.0, decay: 1.0 },
+      { ratio: 2.756, amp: 0.42, decay: 0.58 },
+      { ratio: 5.404, amp: 0.14, decay: 0.28 },
+    ];
+    for (const mode of modes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq * mode.ratio, startTime);
+
+      const env = ctx.createGain();
+      const modeDur = Math.max(0.035, duration * mode.decay);
+      env.gain.setValueAtTime(0.0001, startTime);
+      env.gain.linearRampToValueAtTime(peakGain * mode.amp, startTime + 0.003);
+      env.gain.exponentialRampToValueAtTime(0.0001, startTime + modeDur);
+
+      osc.connect(env);
+      this.routeWithPan(ctx, env, dry, wet, panX);
+      osc.start(startTime);
+      osc.stop(startTime + modeDur + 0.015);
+    }
+  }
+
+  /** Helper: solid damped oak wood / brass knock */
   private playWoodKnock(
     ctx: AudioContext,
     dry: AudioNode,
@@ -320,39 +427,39 @@ class ArchivalSoundEngine {
     pitch: number,
     gainAmount: number,
     crispness = 0.4,
+    panX = 0,
   ): void {
     const body = ctx.createOscillator();
     body.type = 'sine';
     body.frequency.setValueAtTime(pitch, startTime);
-    body.frequency.exponentialRampToValueAtTime(pitch * 0.48, startTime + 0.036);
+    body.frequency.exponentialRampToValueAtTime(Math.max(36, pitch * 0.46), startTime + 0.038);
 
     const bodyEnv = ctx.createGain();
     bodyEnv.gain.setValueAtTime(0.0001, startTime);
     bodyEnv.gain.linearRampToValueAtTime(gainAmount, startTime + 0.002);
-    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.048);
+    bodyEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.052);
 
     body.connect(bodyEnv);
-    bodyEnv.connect(dry);
-    bodyEnv.connect(wet);
+    this.routeWithPan(ctx, bodyEnv, dry, wet, panX);
     body.start(startTime);
-    body.stop(startTime + 0.055);
+    body.stop(startTime + 0.06);
 
     if (crispness > 0) {
       const click = ctx.createBufferSource();
       click.buffer = this.getPaperBuffer(ctx);
       const hp = ctx.createBiquadFilter();
       hp.type = 'bandpass';
-      hp.frequency.setValueAtTime(2200, startTime);
-      hp.Q.setValueAtTime(1.4, startTime);
+      hp.frequency.setValueAtTime(2150 + pitch * 1.4, startTime);
+      hp.Q.setValueAtTime(1.45, startTime);
 
       const clickEnv = ctx.createGain();
       clickEnv.gain.setValueAtTime(gainAmount * crispness, startTime);
-      clickEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.016);
+      clickEnv.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.018);
 
       click.connect(hp);
       hp.connect(clickEnv);
-      clickEnv.connect(dry);
-      click.start(startTime, Math.random() * 0.6, 0.025);
+      this.routeWithPan(ctx, clickEnv, dry, wet, panX);
+      click.start(startTime, Math.random() * 0.6, 0.028);
     }
   }
 
@@ -378,7 +485,7 @@ class ArchivalSoundEngine {
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.02, t + 0.004);
+    gain.gain.linearRampToValueAtTime(0.018, t + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
 
     src.connect(filter);
@@ -387,13 +494,30 @@ class ArchivalSoundEngine {
     src.start(t, Math.random() * 1.2, 0.028);
   }
 
-  /** Clean, tactile camera-shutter / leather-bound tap */
+  /** Clean, tactile camera-shutter / leather-bound mechanical tap */
   public playTapDetent(): void {
     const graph = this.ensureGraph();
     if (!graph) return;
     const { ctx, dry, wet } = graph;
     this.ensureMotionBed(ctx, dry, wet);
-    this.playWoodKnock(ctx, dry, wet, ctx.currentTime, 136, 0.13, 0.42);
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, 142, 0.125, 0.45);
+    this.playBrassResonance(ctx, dry, wet, 920, t + 0.002, 0.045, 0.011);
+  }
+
+  /** Crisp vintage mechanical typewriter keystroke click when typing in search/inputs */
+  public playKeystroke(stepMod = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const now = performance.now();
+    if (now - this.lastKeyAt < 38) return;
+    this.lastKeyAt = now;
+
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const pitchJitter = ((stepMod % 5) - 2) * 14;
+    this.playWoodKnock(ctx, dry, wet, t, 240 + pitchJitter, 0.052, 0.72);
+    this.playBrassResonance(ctx, dry, wet, 1380 + pitchJitter * 6, t + 0.006, 0.032, 0.006);
   }
 
   /** Two-stage mechanical brass latch + tonal daylight/nocturnal shimmer for theme toggles */
@@ -405,7 +529,8 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, bright ? 210 : 148, 0.085, 0.58);
-    this.playWoodKnock(ctx, dry, wet, t + 0.022, bright ? 275 : 122, 0.11, 0.4);
+    this.playWoodKnock(ctx, dry, wet, t + 0.022, bright ? 275 : 122, 0.11, 0.42);
+    this.playBrassResonance(ctx, dry, wet, bright ? 1046 : 740, t + 0.018, 0.12, 0.014);
     if (bright) {
       this.playFeltNote(ctx, dry, wet, 523.25, t + 0.015, 0.28, 0.026);
       this.playFeltNote(ctx, dry, wet, 783.99, t + 0.045, 0.34, 0.022);
@@ -420,8 +545,8 @@ class ArchivalSoundEngine {
     const graph = this.ensureGraph();
     if (!graph) return;
     const { ctx, dry, wet } = graph;
-    const pitch = 135 + Math.max(0, Math.min(1, progress)) * 75;
-    this.playWoodKnock(ctx, dry, wet, ctx.currentTime, pitch, 0.075, 0.5);
+    const pitch = 135 + Math.max(0, Math.min(1, progress)) * 80;
+    this.playWoodKnock(ctx, dry, wet, ctx.currentTime, pitch, 0.075, 0.52);
   }
 
   /** Crisp mechanical detent when pull drag crosses the open/close release threshold */
@@ -432,9 +557,10 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
     this.playWoodKnock(ctx, dry, wet, t, 220, 0.11, 0.72);
     this.playWoodKnock(ctx, dry, wet, t + 0.018, 310, 0.075, 0.6);
+    this.playBrassResonance(ctx, dry, wet, 1180, t + 0.014, 0.11, 0.016);
   }
 
-  /** Wax clasp release + rich dual-layer parchment unroll + noir felt chord + rod settle */
+  /** Wax clasp release + wooden roller teeth + rich dual-layer parchment unroll + noir felt chord */
   public playScrollUnfurl(): void {
     const graph = this.ensureGraph();
     if (!graph) return;
@@ -442,9 +568,15 @@ class ArchivalSoundEngine {
     this.ensureMotionBed(ctx, dry, wet);
     const t = ctx.currentTime + (ctx.state === 'suspended' ? 0.018 : 0);
 
-    // 1. Crisp wax seal crack + clasp release
+    // 1. Crisp wax seal crack + brass clasp release
     this.playWoodKnock(ctx, dry, wet, t, 125, 0.19, 0.72);
-    this.playWoodKnock(ctx, dry, wet, t + 0.028, 210, 0.08, 0.85);
+    this.playWoodKnock(ctx, dry, wet, t + 0.028, 210, 0.085, 0.85);
+    this.playBrassResonance(ctx, dry, wet, 880, t + 0.02, 0.16, 0.015);
+
+    // Subtle mahogany roller spooling clicks during unroll
+    for (let i = 0; i < 4; i++) {
+      this.playWoodKnock(ctx, dry, wet, t + 0.12 + i * 0.16, 155 + i * 18, 0.036, 0.45, (i - 1.5) * 0.14);
+    }
 
     // 2. Heavy vellum parchment unroll with gentle stereo breath
     const bodyNoise = ctx.createBufferSource();
@@ -452,7 +584,7 @@ class ArchivalSoundEngine {
     const bodyFilter = ctx.createBiquadFilter();
     bodyFilter.type = 'lowpass';
     bodyFilter.frequency.setValueAtTime(340, t + 0.05);
-    bodyFilter.frequency.exponentialRampToValueAtTime(980, t + 0.45);
+    bodyFilter.frequency.exponentialRampToValueAtTime(1020, t + 0.45);
     bodyFilter.frequency.exponentialRampToValueAtTime(420, t + 1.05);
 
     const bodyGain = ctx.createGain();
@@ -481,13 +613,13 @@ class ArchivalSoundEngine {
     const airFilter = ctx.createBiquadFilter();
     airFilter.type = 'bandpass';
     airFilter.frequency.setValueAtTime(1800, t + 0.08);
-    airFilter.frequency.exponentialRampToValueAtTime(2600, t + 0.5);
+    airFilter.frequency.exponentialRampToValueAtTime(2650, t + 0.5);
     airFilter.frequency.exponentialRampToValueAtTime(1200, t + 1.0);
     airFilter.Q.setValueAtTime(0.7, t);
 
     const airGain = ctx.createGain();
     airGain.gain.setValueAtTime(0.0001, t + 0.06);
-    airGain.gain.linearRampToValueAtTime(0.055, t + 0.26);
+    airGain.gain.linearRampToValueAtTime(0.058, t + 0.26);
     airGain.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
 
     airNoise.connect(airFilter);
@@ -504,14 +636,14 @@ class ArchivalSoundEngine {
     airNoise.start(t + 0.06, 0.4, 1.05);
 
     // 3. Subtle noir felt-piano fifth shimmer underneath (D3 + A3)
-    this.playFeltNote(ctx, dry, wet, 146.83, t + 0.08, 0.95, 0.045);
-    this.playFeltNote(ctx, dry, wet, 220.0, t + 0.16, 0.9, 0.032);
+    this.playFeltNote(ctx, dry, wet, 146.83, t + 0.08, 0.98, 0.045, -0.1);
+    this.playFeltNote(ctx, dry, wet, 220.0, t + 0.16, 0.92, 0.032, 0.1);
 
     // 4. Mahogany bottom rod settling softly into rest
-    this.playWoodKnock(ctx, dry, wet, t + 0.96, 86, 0.12, 0.2);
+    this.playWoodKnock(ctx, dry, wet, t + 0.96, 84, 0.13, 0.22);
   }
 
-  /** Smooth parchment roll-up + settled clasp lock */
+  /** Smooth parchment roll-up + wooden spool clicks + settled clasp lock */
   public playScrollRollUp(): void {
     const graph = this.ensureGraph();
     if (!graph) return;
@@ -521,6 +653,11 @@ class ArchivalSoundEngine {
 
     // 1. Soft bottom rod lift
     this.playWoodKnock(ctx, dry, wet, t, 148, 0.11, 0.35);
+
+    // Subtle mahogany spool clicks gathering upward
+    for (let i = 0; i < 3; i++) {
+      this.playWoodKnock(ctx, dry, wet, t + 0.12 + i * 0.15, 190 - i * 22, 0.035, 0.4, (1 - i) * 0.12);
+    }
 
     // 2. Heavy vellum parchment gathering upward
     const bodyNoise = ctx.createBufferSource();
@@ -572,8 +709,9 @@ class ArchivalSoundEngine {
     this.playFeltNote(ctx, dry, wet, 220.0, t + 0.03, 0.48, 0.028);
     this.playFeltNote(ctx, dry, wet, 146.83, t + 0.14, 0.56, 0.036);
 
-    // 4. Settled clasp lock
+    // 4. Settled brass clasp lock
     this.playWoodKnock(ctx, dry, wet, t + 0.68, 108, 0.17, 0.58);
+    this.playBrassResonance(ctx, dry, wet, 760, t + 0.69, 0.12, 0.012);
   }
 
   /** Crisp ledger page rustle for rank filters & roster refresh */
@@ -588,12 +726,12 @@ class ArchivalSoundEngine {
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(1100, t);
-    filter.frequency.exponentialRampToValueAtTime(1900, t + 0.11);
+    filter.frequency.exponentialRampToValueAtTime(1950, t + 0.11);
     filter.Q.setValueAtTime(0.9, t);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.065, t + 0.025);
+    gain.gain.linearRampToValueAtTime(0.068, t + 0.025);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
 
     src.connect(filter);
@@ -611,18 +749,19 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, opening ? 175 : 138, 0.065, 0.45);
+    this.playBrassResonance(ctx, dry, wet, opening ? 1020 : 810, t + 0.004, 0.06, 0.009);
 
     const src = ctx.createBufferSource();
     src.buffer = this.getPaperBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(opening ? 950 : 1550, t);
-    filter.frequency.exponentialRampToValueAtTime(opening ? 1650 : 880, t + 0.14);
+    filter.frequency.exponentialRampToValueAtTime(opening ? 1680 : 880, t + 0.14);
     filter.Q.setValueAtTime(0.85, t);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.055, t + 0.025);
+    gain.gain.linearRampToValueAtTime(0.058, t + 0.025);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
 
     src.connect(filter);
@@ -640,8 +779,8 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, 150, 0.07, 0.35);
-    this.playFeltNote(ctx, dry, wet, 440.0, t + 0.01, 0.36, 0.065);
-    this.playFeltNote(ctx, dry, wet, 659.25, t + 0.065, 0.44, 0.055);
+    this.playFeltNote(ctx, dry, wet, 440.0, t + 0.01, 0.36, 0.062, -0.08);
+    this.playFeltNote(ctx, dry, wet, 659.25, t + 0.065, 0.44, 0.052, 0.08);
   }
 
   /** Refined open-fifth felt shimmer when opening Discord invite */
@@ -656,7 +795,7 @@ class ArchivalSoundEngine {
     this.playFeltNote(ctx, dry, wet, 440.0, t + 0.05, 0.48, 0.045);
   }
 
-  /** Delicate mechanical Swiss watch escapement tick for the server creation chronometer */
+  /** Dual-beat Swiss watch escapement tick-tock + delicate brass minute repeater harmonic */
   public playClockTick(isMinuteBoundary = false, tickParity = 0): void {
     const graph = this.ensureGraph();
     if (!graph) return;
@@ -664,21 +803,22 @@ class ArchivalSoundEngine {
     if (ctx.state !== 'running') return;
     const t = ctx.currentTime;
 
-    const basePitch = tickParity % 2 === 0 ? 1850 : 1620;
+    const isTick = tickParity % 2 === 0;
+    const basePitch = isTick ? 1980 : 1590;
     const click = ctx.createOscillator();
     click.type = 'triangle';
     click.frequency.setValueAtTime(basePitch, t);
-    click.frequency.exponentialRampToValueAtTime(basePitch * 0.45, t + 0.014);
+    click.frequency.exponentialRampToValueAtTime(basePitch * 0.42, t + 0.013);
 
     const hp = ctx.createBiquadFilter();
     hp.type = 'bandpass';
-    hp.frequency.setValueAtTime(2400, t);
-    hp.Q.setValueAtTime(2.2, t);
+    hp.frequency.setValueAtTime(isTick ? 2650 : 2180, t);
+    hp.Q.setValueAtTime(2.4, t);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.032, t + 0.0015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+    gain.gain.linearRampToValueAtTime(isTick ? 0.032 : 0.025, t + 0.0014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.021);
 
     click.connect(hp);
     hp.connect(gain);
@@ -686,8 +826,12 @@ class ArchivalSoundEngine {
     click.start(t);
     click.stop(t + 0.028);
 
+    // Subtle jewel balance-wheel body ping
+    this.playBrassResonance(ctx, dry, wet, isTick ? 3120 : 2640, t, 0.025, 0.0045, -0.2);
+
     if (isMinuteBoundary) {
-      this.playFeltNote(ctx, dry, wet, 587.33, t + 0.01, 0.34, 0.03);
+      this.playFeltNote(ctx, dry, wet, 587.33, t + 0.01, 0.42, 0.032, -0.2);
+      this.playBrassResonance(ctx, dry, wet, 1174.66, t + 0.012, 0.24, 0.01, -0.2);
     }
   }
 
@@ -696,8 +840,10 @@ class ArchivalSoundEngine {
     const graph = this.ensureGraph();
     if (!graph) return;
     const { ctx, dry, wet } = graph;
-    const pitch = 175 + Math.max(0, Math.min(1, norm)) * 110;
-    this.playWoodKnock(ctx, dry, wet, ctx.currentTime, pitch, 0.06, 0.65);
+    const pitch = 175 + Math.max(0, Math.min(1, norm)) * 115;
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, pitch, 0.06, 0.65);
+    this.playBrassResonance(ctx, dry, wet, 1100 + norm * 380, t, 0.035, 0.007);
   }
 
   /** Subtle wheel-scroll parchment friction tick when gradually unrolling closed scroll */
@@ -767,6 +913,7 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, 112, 0.14, 0.62);
+    this.playBrassResonance(ctx, dry, wet, 540, t + 0.01, 0.18, 0.014);
     this.playFeltNote(ctx, dry, wet, 196.0, t + 0.015, 0.44, 0.042);
   }
 
@@ -777,6 +924,7 @@ class ArchivalSoundEngine {
     const { ctx, dry, wet } = graph;
     const t = ctx.currentTime;
     this.playWoodKnock(ctx, dry, wet, t, 230 + pitchOffset * 28, 0.095, 0.72);
+    this.playBrassResonance(ctx, dry, wet, 1120 + pitchOffset * 85, t + 0.004, 0.08, 0.011);
     this.playFeltNote(ctx, dry, wet, 587.33 + pitchOffset * 44, t + 0.008, 0.16, 0.022);
   }
 
@@ -816,31 +964,30 @@ class ArchivalSoundEngine {
     this.ensureMotionBed(ctx, dry, wet);
     const t = ctx.currentTime;
 
-    // Heavy oak desk impact
     const sub = ctx.createOscillator();
     sub.type = 'sine';
     sub.frequency.setValueAtTime(98, t);
-    sub.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    sub.frequency.exponentialRampToValueAtTime(40, t + 0.15);
 
     const subEnv = ctx.createGain();
     subEnv.gain.setValueAtTime(0.0001, t);
-    subEnv.gain.linearRampToValueAtTime(0.26, t + 0.006);
-    subEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    subEnv.gain.linearRampToValueAtTime(0.28, t + 0.006);
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
 
     sub.connect(subEnv);
     subEnv.connect(dry);
     subEnv.connect(wet);
     sub.start(t);
-    sub.stop(t + 0.2);
+    sub.stop(t + 0.21);
 
-    // Crisp wax surface crack + warm archival chord
     this.playWoodKnock(ctx, dry, wet, t + 0.015, 190, 0.13, 0.85);
-    this.playFeltNote(ctx, dry, wet, 146.83, t + 0.03, 0.78, 0.055);
-    this.playFeltNote(ctx, dry, wet, 220.0, t + 0.05, 0.74, 0.042);
-    this.playFeltNote(ctx, dry, wet, 293.66, t + 0.08, 0.82, 0.034);
+    this.playBrassResonance(ctx, dry, wet, 620, t + 0.018, 0.22, 0.016);
+    this.playFeltNote(ctx, dry, wet, 146.83, t + 0.03, 0.78, 0.055, -0.1);
+    this.playFeltNote(ctx, dry, wet, 220.0, t + 0.05, 0.74, 0.042, 0.1);
+    this.playFeltNote(ctx, dry, wet, 293.66, t + 0.08, 0.82, 0.034, 0);
   }
 
-  /** Swiss pocket-watch crown winding ratchet + delicate crystal bell harmonic */
+  /** Swiss pocket-watch crown winding ratchet + crystal bell harmonic */
   public playChronometerChime(): void {
     const graph = this.ensureGraph();
     if (!graph) return;
@@ -848,14 +995,13 @@ class ArchivalSoundEngine {
     this.ensureMotionBed(ctx, dry, wet);
     const t = ctx.currentTime;
 
-    // 3 quick watch-crown winding clicks
-    this.playWoodKnock(ctx, dry, wet, t, 310, 0.06, 0.75);
-    this.playWoodKnock(ctx, dry, wet, t + 0.036, 355, 0.065, 0.75);
-    this.playWoodKnock(ctx, dry, wet, t + 0.072, 410, 0.07, 0.8);
+    this.playWoodKnock(ctx, dry, wet, t, 310, 0.06, 0.75, -0.22);
+    this.playWoodKnock(ctx, dry, wet, t + 0.036, 355, 0.065, 0.75, -0.22);
+    this.playWoodKnock(ctx, dry, wet, t + 0.072, 410, 0.07, 0.8, -0.22);
 
-    // Warm watchmaker repeater chime (D5 + A5)
-    this.playFeltNote(ctx, dry, wet, 587.33, t + 0.09, 0.65, 0.048);
-    this.playFeltNote(ctx, dry, wet, 880.0, t + 0.16, 0.72, 0.035);
+    this.playBrassResonance(ctx, dry, wet, 1174.66, t + 0.088, 0.48, 0.022, -0.22);
+    this.playFeltNote(ctx, dry, wet, 587.33, t + 0.09, 0.65, 0.048, -0.22);
+    this.playFeltNote(ctx, dry, wet, 880.0, t + 0.16, 0.72, 0.035, -0.22);
   }
 
   /** Soft cascading mechanical counter rattle when stats transition */
@@ -898,7 +1044,7 @@ class ArchivalSoundEngine {
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.08, t + 0.035);
+    gain.gain.linearRampToValueAtTime(0.082, t + 0.035);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
 
     src.connect(filter);
@@ -925,6 +1071,7 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, active ? 290 : 195, 0.085, 0.78);
+    this.playBrassResonance(ctx, dry, wet, active ? 1568 : 1046, t + 0.006, 0.14, 0.015);
     this.playFeltNote(ctx, dry, wet, active ? 783.99 : 523.25, t + 0.015, 0.28, 0.025);
   }
 
@@ -1031,26 +1178,32 @@ class ArchivalSoundEngine {
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(118, t);
-    osc.frequency.exponentialRampToValueAtTime(58, t + 0.045);
+    osc.frequency.exponentialRampToValueAtTime(56, t + 0.048);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(0.055, t + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+    gain.gain.linearRampToValueAtTime(0.058, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.058);
 
     osc.connect(gain);
-    if (typeof ctx.createStereoPanner === 'function') {
-      const panner = ctx.createStereoPanner();
-      panner.pan.setValueAtTime(Math.max(-0.5, Math.min(0.5, panX * 0.4)), t);
-      gain.connect(panner);
-      panner.connect(dry);
-      panner.connect(wet);
-    } else {
-      gain.connect(dry);
-      gain.connect(wet);
-    }
+    this.routeWithPan(ctx, gain, dry, wet, panX * 0.45);
     osc.start(t);
-    osc.stop(t + 0.065);
+    osc.stop(t + 0.068);
+
+    // Light paper fiber crispness
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1350, t);
+    filter.Q.setValueAtTime(1.1, t);
+    const pGain = ctx.createGain();
+    pGain.gain.setValueAtTime(0.02, t);
+    pGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+    src.connect(filter);
+    filter.connect(pGain);
+    this.routeWithPan(ctx, pGain, dry, wet, panX * 0.45);
+    src.start(t, Math.random() * 0.8, 0.04);
   }
 
   /** Delicate silk ribbon snap & chime when pinning or jumping to a bookmark */
@@ -1134,6 +1287,83 @@ class ArchivalSoundEngine {
     osc.stop(t + 0.2);
 
     this.playWoodKnock(ctx, dry, wet, t + 0.01, 280 + norm * 120, 0.045, 0.65);
+    this.playBrassResonance(ctx, dry, wet, 980 + norm * 260, t + 0.012, 0.09, 0.012);
+  }
+
+  /** Gentle brass pendulum air-brush tick when the plumb-bob swings after release */
+  public playPendulumSwing(energy = 0.5, panX = 0.2): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const clamped = Math.max(0.08, Math.min(1, energy));
+    this.playBrassResonance(ctx, dry, wet, 1280 + clamped * 240, t, 0.08, 0.011 * clamped, panX);
+    this.playWoodKnock(ctx, dry, wet, t, 220, 0.028 * clamped, 0.35, panX);
+  }
+
+  /** Heavy felt-bottomed brass desk compass sliding across archival linen/oak */
+  public playPaperweightSlide(speed = 0.5, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const now = performance.now();
+    if (now - this.lastSlideSoundAt < 58) return;
+    this.lastSlideSoundAt = now;
+
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const norm = Math.max(0.05, Math.min(1, speed));
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(380 + norm * 620, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.022 + norm * 0.042, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.075);
+
+    src.connect(filter);
+    filter.connect(gain);
+    this.routeWithPan(ctx, gain, dry, wet, panX);
+    src.start(t, Math.random() * 1.1, 0.085);
+  }
+
+  /** Heavy solid brass paperweight impact against desk rim / scroll border */
+  public playPaperweightImpact(strength = 0.6, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const norm = Math.max(0.15, Math.min(1, strength));
+
+    this.playWoodKnock(ctx, dry, wet, t, 92 + norm * 42, 0.14 * norm, 0.5, panX);
+    this.playBrassResonance(ctx, dry, wet, 580 + norm * 160, t + 0.003, 0.19, 0.024 * norm, panX);
+  }
+
+  /** Precision compass jewel-bearing ratchet click during needle flick-spin */
+  public playCompassSpinStep(speedNorm = 0.5, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const norm = Math.max(0.1, Math.min(1, speedNorm));
+
+    this.playWoodKnock(ctx, dry, wet, t, 320 + norm * 180, 0.036 + norm * 0.028, 0.75, panX);
+    this.playBrassResonance(ctx, dry, wet, 1620 + norm * 420, t, 0.035, 0.01 * norm, panX);
+  }
+
+  /** Magnetic North detent + soft crystal chime when resetting or locking the desk compass */
+  public playCompassLock(panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 240, 0.095, 0.65, panX);
+    this.playBrassResonance(ctx, dry, wet, 1046.5, t + 0.01, 0.24, 0.018, panX);
+    this.playFeltNote(ctx, dry, wet, 659.25, t + 0.018, 0.36, 0.026, panX);
   }
 
   /** Crisp linen folio slide + heavy embossed seal for issuing an archival credential */
@@ -1146,6 +1376,7 @@ class ArchivalSoundEngine {
 
     this.playWoodKnock(ctx, dry, wet, t, 145, 0.14, 0.65);
     this.playWoodKnock(ctx, dry, wet, t + 0.045, 215, 0.1, 0.72);
+    this.playBrassResonance(ctx, dry, wet, 740, t + 0.02, 0.2, 0.016);
     this.playFeltNote(ctx, dry, wet, 293.66, t + 0.03, 0.55, 0.042);
     this.playFeltNote(ctx, dry, wet, 440.0, t + 0.08, 0.62, 0.032);
   }
@@ -1170,6 +1401,7 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, heavy ? 98 : 162, heavy ? 0.2 : 0.12, heavy ? 0.68 : 0.55);
+    this.playBrassResonance(ctx, dry, wet, heavy ? 490 : 760, t + 0.01, 0.22, 0.015);
     if (heavy) {
       this.playWoodKnock(ctx, dry, wet, t + 0.065, 134, 0.14, 0.52);
       this.playFeltNote(ctx, dry, wet, 146.83, t + 0.02, 0.56, 0.042);
@@ -1187,8 +1419,189 @@ class ArchivalSoundEngine {
     const t = ctx.currentTime;
 
     this.playWoodKnock(ctx, dry, wet, t, 220, 0.1, 0.72);
+    this.playBrassResonance(ctx, dry, wet, 880, t + 0.02, 0.32, 0.018);
     this.playFeltNote(ctx, dry, wet, 440.0, t + 0.03, 0.42, 0.038);
     this.playFeltNote(ctx, dry, wet, 659.25, t + 0.1, 0.52, 0.036);
+  }
+
+  /** Crisp silver/brass Syndicate coin flick-spin ring into the air */
+  public playCoinFlip(panX = 0.55): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    // Thumbnail snap + bright metallic ring partials
+    this.playWoodKnock(ctx, dry, wet, t, 460, 0.065, 0.85, panX);
+    this.playBrassResonance(ctx, dry, wet, 2180, t + 0.002, 0.46, 0.026, panX);
+    this.playBrassResonance(ctx, dry, wet, 3290, t + 0.004, 0.34, 0.014, panX);
+
+    // Subtle rising airborne spin flutter
+    const flutter = ctx.createOscillator();
+    flutter.type = 'sine';
+    flutter.frequency.setValueAtTime(1480, t);
+    flutter.frequency.exponentialRampToValueAtTime(1860, t + 0.32);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.012, t + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+    flutter.connect(gain);
+    this.routeWithPan(ctx, gain, dry, wet, panX);
+    flutter.start(t);
+    flutter.stop(t + 0.38);
+  }
+
+  /** Multi-bounce heavy coin landing & settling onto archival blotter */
+  public playCoinLand(panX = 0.55): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    const bounces = [
+      { offset: 0, gain: 0.12, pitch: 185, ringFreq: 1680 },
+      { offset: 0.082, gain: 0.072, pitch: 235, ringFreq: 1840 },
+      { offset: 0.145, gain: 0.038, pitch: 290, ringFreq: 1980 },
+    ];
+    for (const b of bounces) {
+      this.playWoodKnock(ctx, dry, wet, t + b.offset, b.pitch, b.gain, 0.65, panX);
+      this.playBrassResonance(ctx, dry, wet, b.ringFreq, t + b.offset + 0.002, 0.08, b.gain * 0.13, panX);
+    }
+  }
+
+  /** Crisp ledger roulette ratchet step while spinning Draw Member */
+  public playRouletteTick(progress = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const norm = Math.max(0, Math.min(1, progress));
+    this.playWoodKnock(ctx, dry, wet, t, 220 + norm * 140, 0.068, 0.72);
+    this.playBrassResonance(ctx, dry, wet, 1080 + norm * 420, t, 0.045, 0.009);
+  }
+
+  /** Smooth rising parchment & air glide when returning to top of scroll */
+  public playScrollReturn(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(520, t);
+    filter.frequency.exponentialRampToValueAtTime(1750, t + 0.34);
+    filter.Q.setValueAtTime(0.95, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.062, t + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(dry);
+    gain.connect(wet);
+    src.start(t, Math.random() * 0.8, 0.4);
+
+    this.playFeltNote(ctx, dry, wet, 392.0, t + 0.02, 0.36, 0.028);
+    this.playFeltNote(ctx, dry, wet, 587.33, t + 0.09, 0.42, 0.024);
+  }
+
+  /** Resonant cast-brass service desk bell strike with inharmonic bronze partials */
+  public playDeskBellStrike(panX = -0.35, combo = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    // Metallic striker clapper impact
+    this.playWoodKnock(ctx, dry, wet, t, 420 + Math.min(4, combo) * 18, 0.11, 0.85, panX);
+
+    // Cast bronze bell partials (inharmonic overtones with natural long shimmer)
+    const partials: Array<{ freq: number; dur: number; amp: number }> = [
+      { freq: 1174.66, dur: 1.45, amp: 0.044 },
+      { freq: 1409.59, dur: 1.05, amp: 0.022 },
+      { freq: 1762.0, dur: 0.85, amp: 0.018 },
+      { freq: 2349.32, dur: 0.62, amp: 0.016 },
+      { freq: 3135.96, dur: 0.38, amp: 0.009 },
+    ];
+
+    for (const p of partials) {
+      this.playBrassResonance(ctx, dry, wet, p.freq, t + 0.002, p.dur, p.amp, panX);
+    }
+  }
+
+  /** Crisp brass push-pin latch into archival cork & parchment */
+  public playPinLatch(pinned = true): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, pinned ? 295 : 210, 0.09, 0.78);
+    this.playBrassResonance(ctx, dry, wet, pinned ? 1640 : 1120, t + 0.006, 0.14, 0.014);
+    this.playFeltNote(ctx, dry, wet, pinned ? 659.25 : 440.0, t + 0.012, 0.22, 0.022);
+  }
+
+  /** Layered card deck riffle when switching to Dossier Cards view */
+  public playCardShuffle(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    for (let i = 0; i < 4; i += 1) {
+      const start = t + i * 0.032;
+      const pan = -0.22 + i * 0.15;
+      this.playWoodKnock(ctx, dry, wet, start, 210 + i * 32, 0.045, 0.68, pan);
+
+      const src = ctx.createBufferSource();
+      src.buffer = this.getPaperBuffer(ctx);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1450 + i * 240, start);
+      filter.Q.setValueAtTime(1.15, start);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.038, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.055);
+
+      src.connect(filter);
+      filter.connect(gain);
+      this.routeWithPan(ctx, gain, dry, wet, pan);
+      src.start(start, Math.random() * 0.9, 0.065);
+    }
+    this.playFeltNote(ctx, dry, wet, 523.25, t + 0.12, 0.28, 0.024);
+  }
+
+  /** Crisp typewriter carriage-return bell chime when signing or submitting */
+  public playTypewriterBell(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 310, 0.07, 0.85, 0.18);
+    this.playBrassResonance(ctx, dry, wet, 1975.5, t + 0.004, 0.56, 0.026, 0.18);
+    this.playBrassResonance(ctx, dry, wet, 3951.0, t + 0.006, 0.34, 0.011, 0.18);
+  }
+
+  /** Subtle warm pulse chord when cycling Chronometer to Guild Pulse mode */
+  public playGuildPulsePing(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 200, 0.06, 0.5, -0.2);
+    this.playFeltNote(ctx, dry, wet, 392.0, t + 0.01, 0.36, 0.032, -0.2);
+    this.playFeltNote(ctx, dry, wet, 587.33, t + 0.055, 0.42, 0.026, -0.2);
   }
 }
 

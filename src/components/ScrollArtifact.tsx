@@ -20,9 +20,11 @@ import {
   Copy,
   GitBranch,
   HelpCircle,
+  LayoutGrid,
   LayoutList,
   Megaphone,
   Mic,
+  Pin,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -59,7 +61,7 @@ import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
 type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'rules' | 'mod';
 type RosterSortMode = 'rank' | 'voice' | 'active';
-type RosterViewMode = 'list' | 'hierarchy';
+type RosterViewMode = 'list' | 'grid' | 'hierarchy';
 type PresenceFilterMode = 'all' | 'online' | 'voice';
 type ReadingScale = 'sm' | 'md' | 'lg';
 
@@ -205,6 +207,7 @@ function ScrollFinial({
         isResizable ? 'cursor-ew-resize touch-none' : ''
       } ${isActive ? 'brightness-125' : ''}`}
       whileHover={{ scaleY: 1.08, x: isLeft ? -2.5 : 2.5 }}
+      whileTap={{ scaleY: 0.93, scaleX: 0.96 }}
       transition={{ type: 'spring', stiffness: 420, damping: 24 }}
     >
       {isLeft && (
@@ -302,10 +305,14 @@ interface RosterMemberRowProps {
   resolveHonorLabel: (id: HonorId) => string;
   compareLabel: string;
   isComparePinned?: boolean;
+  isPinned?: boolean;
+  pinMemberLabel: string;
+  unpinMemberLabel: string;
   onCopy: (member: SyndicateMember) => void;
   onToggleExpand: (memberId: string) => void;
   onInspectCredential: (member: SyndicateMember) => void;
   onCompare: (member: SyndicateMember) => void;
+  onTogglePin: (memberId: string) => void;
   onModerate?: (member: SyndicateMember) => void;
 }
 
@@ -342,10 +349,14 @@ function RosterMemberRow({
   resolveHonorLabel,
   compareLabel,
   isComparePinned = false,
+  isPinned = false,
+  pinMemberLabel,
+  unpinMemberLabel,
   onCopy,
   onToggleExpand,
   onInspectCredential,
   onCompare,
+  onTogglePin,
   onModerate,
 }: RosterMemberRowProps) {
   const rowRef = useRef<HTMLButtonElement | null>(null);
@@ -624,14 +635,22 @@ function RosterMemberRow({
               <MemberAvatar member={member} />
             </div>
             <div className="min-w-0">
-              <h2
-                dir="auto"
-                className={`truncate font-display font-semibold text-neutral-950 text-balance dark:text-white ${
-                  isLeader ? 'text-[22px] sm:text-[32px]' : 'text-[19px] sm:text-[26px]'
-                }`}
-              >
-                {member.displayName}
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2
+                  dir="auto"
+                  className={`truncate font-display font-semibold text-neutral-950 text-balance dark:text-white ${
+                    isLeader ? 'text-[22px] sm:text-[32px]' : 'text-[19px] sm:text-[26px]'
+                  }`}
+                >
+                  {member.displayName}
+                </h2>
+                {isPinned && (
+                  <Pin
+                    aria-label={unpinMemberLabel}
+                    className="h-3.5 w-3.5 shrink-0 rotate-45 text-neutral-900 dark:text-neutral-200"
+                  />
+                )}
+              </div>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-neutral-600 dark:text-neutral-400 sm:gap-x-2 sm:text-xs">
                 <span
                   dir="auto"
@@ -673,6 +692,25 @@ function RosterMemberRow({
                     <span className="inline-flex items-center gap-1 font-mono font-medium text-neutral-950 dark:text-white">
                       <Mic className="h-2.5 w-2.5" aria-hidden="true" />
                       <span>{member.voiceChannelName || inVoiceBadge}</span>
+                      {enableLoops && (
+                        <span aria-hidden="true" className="ms-0.5 inline-flex h-2.5 items-end gap-[2px]">
+                          {[0, 1, 2].map((b) => (
+                            <motion.span
+                              key={b}
+                              animate={{
+                                scaleY: b === 1 ? [0.35, 1, 0.45, 0.85, 0.35] : [0.5, 0.9, 0.3, 1, 0.5],
+                              }}
+                              transition={{
+                                duration: 0.72 + b * 0.14,
+                                repeat: Infinity,
+                                ease: 'easeInOut',
+                                delay: b * 0.11,
+                              }}
+                              className="h-2.5 w-[1.5px] origin-bottom bg-current"
+                            />
+                          ))}
+                        </span>
+                      )}
                     </span>
                   </>
                 )}
@@ -884,6 +922,17 @@ function RosterMemberRow({
                   </button>
                   <button
                     type="button"
+                    onClick={() => onTogglePin(member.id)}
+                    aria-pressed={isPinned}
+                    className={`cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+                      isPinned ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Pin className={`h-3 w-3 ${isPinned ? 'rotate-45' : ''}`} aria-hidden="true" />
+                    <span>{isPinned ? unpinMemberLabel : pinMemberLabel}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleCopyProfileLink()}
                     className="btn-keycap cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                   >
@@ -923,6 +972,334 @@ function RosterMemberRow({
   );
 }
 
+function RosterGridCard({
+  member,
+  lang,
+  index,
+  rankNumber,
+  isLeader,
+  isCopied,
+  isSpotlighted,
+  sinceText,
+  inVoiceBadge,
+  copiedLabel,
+  copyUsernameHint,
+  issueCredentialLabel,
+  copyProfileLinkLabel,
+  copiedLinkLabel,
+  isAdmin,
+  moderateMemberLabel,
+  compareLabel,
+  isComparePinned,
+  isPinned,
+  pinMemberLabel,
+  unpinMemberLabel,
+  onCopy,
+  onInspectCredential,
+  onCompare,
+  onTogglePin,
+  onModerate,
+}: Pick<
+  RosterMemberRowProps,
+  | 'member'
+  | 'lang'
+  | 'index'
+  | 'rankNumber'
+  | 'isLeader'
+  | 'isCopied'
+  | 'isSpotlighted'
+  | 'sinceText'
+  | 'inVoiceBadge'
+  | 'copiedLabel'
+  | 'copyUsernameHint'
+  | 'issueCredentialLabel'
+  | 'copyProfileLinkLabel'
+  | 'copiedLinkLabel'
+  | 'isAdmin'
+  | 'moderateMemberLabel'
+  | 'compareLabel'
+  | 'isComparePinned'
+  | 'isPinned'
+  | 'pinMemberLabel'
+  | 'unpinMemberLabel'
+  | 'onCopy'
+  | 'onInspectCredential'
+  | 'onCompare'
+  | 'onTogglePin'
+  | 'onModerate'
+>) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enable3D = !prefersReducedMotion && features.tiltAndSensors;
+  const enableSpotlight = !prefersReducedMotion && features.pointerEffects === 'full';
+  const enableLoops = !prefersReducedMotion && features.ambientLoops;
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const pointerX = useMotionValue(50);
+  const pointerY = useMotionValue(50);
+  const rawTiltX = useMotionValue(0);
+  const rawTiltY = useMotionValue(0);
+  const tiltX = useSpring(rawTiltX, { stiffness: 320, damping: 24 });
+  const tiltY = useSpring(rawTiltY, { stiffness: 320, damping: 24 });
+  const spotlight = useMotionTemplate`radial-gradient(240px circle at ${pointerX}% ${pointerY}%, rgba(128,128,128,0.12), transparent 72%)`;
+
+  const totalVoiceMins =
+    member.voiceMinutesTotal ?? member.voiceMinutesMonth ?? member.voiceMinutesWeek ?? 0;
+  const totalMsgs =
+    member.messagesTotal ?? member.messagesMonth ?? member.messagesWeek ?? member.messagesToday ?? 0;
+
+  const handleCopyProfileLink = async () => {
+    if (typeof window === 'undefined') return;
+    const url = `${window.location.origin}${window.location.pathname}?member=${encodeURIComponent(member.id)}`;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        ok = document.execCommand('copy');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+    if (ok) {
+      soundEngine.playCopyChime();
+      triggerHaptic(8);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1600);
+    }
+  };
+
+  return (
+    <motion.article
+      id={`roster-member-${member.id}`}
+      ref={cardRef}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: Math.min(index * 0.025, 0.25), ease: [0.22, 1, 0.36, 1] }}
+      onPointerMove={(e) => {
+        if (!enable3D && !enableSpotlight) return;
+        const { xPct, yPct } = getLocalPointerPercent(e, cardRef.current);
+        if (enableSpotlight) {
+          pointerX.set(xPct);
+          pointerY.set(yPct);
+        }
+        if (enable3D) {
+          rawTiltY.set((xPct / 100 - 0.5) * 4.5);
+          rawTiltX.set(-(yPct / 100 - 0.5) * 4.5);
+        }
+      }}
+      onPointerLeave={() => {
+        rawTiltX.set(0);
+        rawTiltY.set(0);
+      }}
+      style={
+        enable3D
+          ? { rotateX: tiltX, rotateY: tiltY, transformPerspective: 900 }
+          : undefined
+      }
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-[3px] border p-3.5 transition-colors ${
+        isSpotlighted
+          ? 'border-neutral-950 bg-neutral-950/[0.045] dark:border-white dark:bg-white/[0.05]'
+          : isLeader
+            ? 'border-neutral-900/75 bg-neutral-950/[0.02] dark:border-neutral-500/80 dark:bg-white/[0.02]'
+            : 'border-neutral-300/85 bg-neutral-950/[0.012] hover:border-neutral-500/75 dark:border-neutral-800 dark:bg-white/[0.015] dark:hover:border-neutral-600'
+      }`}
+    >
+      {enableSpotlight && (
+        <motion.span
+          aria-hidden="true"
+          style={{ backgroundImage: spotlight }}
+          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+        />
+      )}
+
+      <div className="relative z-10">
+        <div className="flex items-start justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onCopy(member)}
+            title={copyUsernameHint}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+          >
+            <div className="relative shrink-0">
+              {member.inVoice && enableLoops && (
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ scale: [1, 1.32, 1], opacity: [0.45, 0, 0.45] }}
+                  transition={{ duration: 2.2, repeat: Infinity, ease: 'easeOut' }}
+                  className="pointer-events-none absolute -inset-1 rounded-full border border-neutral-950/50 dark:border-white/50"
+                />
+              )}
+              <MemberAvatar member={member} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-500">
+                  {String(rankNumber).padStart(2, '0')}
+                </span>
+                <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                  ·
+                </span>
+                <h2
+                  dir="auto"
+                  className="truncate font-display text-lg font-semibold text-neutral-950 dark:text-white"
+                >
+                  {member.displayName}
+                </h2>
+              </div>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[10.5px] text-neutral-600 dark:text-neutral-400">
+                <span dir="auto" className="uppercase text-neutral-900 dark:text-neutral-200">
+                  {member.primaryRole}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span dir="ltr" className="truncate">
+                  @{member.username}
+                </span>
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onTogglePin(member.id)}
+            aria-pressed={isPinned}
+            aria-label={isPinned ? unpinMemberLabel : pinMemberLabel}
+            title={isPinned ? unpinMemberLabel : pinMemberLabel}
+            className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-sm transition-colors ${
+              isPinned
+                ? 'text-neutral-950 dark:text-white'
+                : 'text-neutral-400 hover:text-neutral-950 dark:text-neutral-500 dark:hover:text-white'
+            }`}
+          >
+            <Pin className={`h-3.5 w-3.5 ${isPinned ? 'rotate-45' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
+
+        {(member.bio || member.inVoice) && (
+          <div className="mt-2.5 space-y-1">
+            {member.inVoice && (
+              <p className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium text-neutral-950 dark:text-white">
+                <Mic className="h-3 w-3" aria-hidden="true" />
+                <span>{member.voiceChannelName || inVoiceBadge}</span>
+                {enableLoops && (
+                  <span aria-hidden="true" className="inline-flex h-2.5 items-end gap-[2px]">
+                    {[0, 1, 2].map((b) => (
+                      <motion.span
+                        key={b}
+                        animate={{ scaleY: [0.35, 1, 0.45] }}
+                        transition={{ duration: 0.7 + b * 0.14, repeat: Infinity, delay: b * 0.12 }}
+                        className="h-2.5 w-[1.5px] origin-bottom bg-current"
+                      />
+                    ))}
+                  </span>
+                )}
+              </p>
+            )}
+            {member.bio && (
+              <p
+                dir="auto"
+                className="line-clamp-2 font-display text-xs italic text-neutral-600 dark:text-neutral-400"
+              >
+                {member.bio}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="relative z-10 mt-3 border-t border-neutral-200/80 pt-2.5 dark:border-neutral-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-neutral-600 tabular-nums dark:text-neutral-400">
+          <div className="flex items-center gap-2">
+            {sinceText && <span>{sinceText}</span>}
+            {totalVoiceMins > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Mic className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span>{formatVoiceDuration(totalVoiceMins, lang)}</span>
+                </span>
+              </>
+            )}
+            {totalMsgs > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{totalMsgs.toLocaleString()}</span>
+              </>
+            )}
+          </div>
+          {isCopied && (
+            <span className="inline-flex items-center gap-1 font-medium text-neutral-950 dark:text-white">
+              <Check className="h-3 w-3" aria-hidden="true" />
+              <span>{copiedLabel}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              soundEngine.playCredentialStamp();
+              onInspectCredential(member);
+            }}
+            className="btn-keycap cursor-pointer gap-1 px-2 py-1 font-mono text-[9.5px] tracking-wider uppercase"
+          >
+            <Award className="h-2.5 w-2.5" aria-hidden="true" />
+            <span>{issueCredentialLabel}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(7);
+              soundEngine.playTapDetent();
+              onCompare(member);
+            }}
+            className={`cursor-pointer gap-1 px-2 py-1 font-mono text-[9.5px] tracking-wider uppercase ${
+              isComparePinned ? 'btn-keycap-active' : 'btn-keycap'
+            }`}
+          >
+            <Scale className="h-2.5 w-2.5" aria-hidden="true" />
+            <span>{compareLabel}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCopyProfileLink()}
+            aria-label={copiedLink ? copiedLinkLabel : copyProfileLinkLabel}
+            title={copiedLink ? copiedLinkLabel : copyProfileLinkLabel}
+            className="btn-keycap cursor-pointer px-2 py-1 font-mono text-[9.5px] tracking-wider uppercase"
+          >
+            {copiedLink ? <Check className="h-2.5 w-2.5" /> : <Share2 className="h-2.5 w-2.5" />}
+          </button>
+          {isAdmin && onModerate && moderateMemberLabel && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                soundEngine.playTapDetent();
+                onModerate(member);
+              }}
+              className="btn-keycap-primary cursor-pointer gap-1 px-2 py-1 font-mono text-[9.5px] tracking-wider uppercase"
+            >
+              <Shield className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>{moderateMemberLabel}</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </motion.article>
+  );
+}
+
 export function ScrollArtifact({
   lang,
   isOpen,
@@ -957,10 +1334,12 @@ export function ScrollArtifact({
   const enableRipples = !prefersReducedMotion && features.pointerEffects !== 'off';
   const enableLoops = !prefersReducedMotion && features.ambientLoops;
   const [activeTab, setActiveTab] = useState<ScrollSectionTab>('roster');
+  const [chapterDir, setChapterDir] = useState<1 | -1>(1);
   const [modTargetId, setModTargetId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [spotlightId, setSpotlightId] = useState<string | null>(null);
+  const [isDrawingMember, setIsDrawingMember] = useState(false);
   const [credentialMember, setCredentialMember] = useState<SyndicateMember | null>(null);
   const [compareLeft, setCompareLeft] = useState<SyndicateMember | null>(null);
   const [compareRight, setCompareRight] = useState<SyndicateMember | null>(null);
@@ -1004,6 +1383,7 @@ export function ScrollArtifact({
   const [sheetRipples, setSheetRipples] = useState<LocalRipplePoint[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
   const [timeTick, setTimeTick] = useState(0);
   const [isPressed, setIsPressed] = useState(false);
   const [isPullReady, setIsPullReady] = useState(false);
@@ -1018,6 +1398,18 @@ export function ScrollArtifact({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilterMode>('all');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('mafia-pinned-members');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
   const [rosterSort, setRosterSort] = useState<RosterSortMode>('rank');
   const [rosterView, setRosterView] = useState<RosterViewMode>('list');
   const [collapsedTiers, setCollapsedTiers] = useState<Record<string, boolean>>({});
@@ -1034,6 +1426,7 @@ export function ScrollArtifact({
   const [isPlumbReady, setIsPlumbReady] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const inviteCopyTimerRef = useRef<number | null>(null);
+  const drawTimersRef = useRef<number[]>([]);
   const wheelDecayTimerRef = useRef<number | null>(null);
   const sealHoldTimerRef = useRef<number | null>(null);
   const sealChargeActiveRef = useRef(false);
@@ -1107,9 +1500,13 @@ export function ScrollArtifact({
       setSearchQuery('');
       setSelectedRole('ALL');
       setPresenceFilter('all');
+      setPinnedOnly(false);
       setRosterSort('rank');
       setExpandedId(null);
       setSpotlightId(null);
+      drawTimersRef.current.forEach((id) => window.clearTimeout(id));
+      drawTimersRef.current = [];
+      setIsDrawingMember(false);
       setIsLoupeActive(false);
       setSheetRipples([]);
       setShowBackToTop(false);
@@ -1138,12 +1535,18 @@ export function ScrollArtifact({
       rawCornerPeel.set(0);
       rawBookmarkPull.set(0);
       rawPlumbPullY.set(0);
-      rawPlumbPullX.set(0);
+      if (!prefersReducedMotion) {
+        rawPlumbPullX.set(16);
+        window.setTimeout(() => rawPlumbPullX.set(0), 75);
+      } else {
+        rawPlumbPullX.set(0);
+      }
       setIsWheelEngaged(false);
       lastWheelStep.current = 0;
     }
   }, [
     isOpen,
+    prefersReducedMotion,
     closedFactorTarget,
     rawWheelUnfurl,
     rawRibbonDragY,
@@ -1218,7 +1621,10 @@ export function ScrollArtifact({
     if (!isOpen) return;
     const id = window.setInterval(() => setTimeTick((n) => n + 1), 30_000);
     const onScroll = () => {
-      setShowBackToTop(window.scrollY > 420);
+      const y = window.scrollY;
+      setShowBackToTop(y > 420);
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      setScrollProgress(Math.min(1, Math.max(0, y / maxScroll)));
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -1227,6 +1633,33 @@ export function ScrollArtifact({
       window.removeEventListener('scroll', onScroll);
     };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('mafia-pinned-members', JSON.stringify(pinnedIds));
+      } catch {
+      }
+    }
+  }, [pinnedIds]);
+
+  const togglePinMember = (memberId: string) => {
+    setPinnedIds((prev) => {
+      const exists = prev.includes(memberId);
+      const next = exists ? prev.filter((id) => id !== memberId) : [...prev, memberId];
+      triggerHaptic(8);
+      soundEngine.playPinLatch(!exists);
+      if (next.length === 0) setPinnedOnly(false);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      drawTimersRef.current.forEach((id) => window.clearTimeout(id));
+      drawTimersRef.current = [];
+    };
+  }, []);
 
   const springConfig = { stiffness: 150, damping: 22, mass: 0.85 };
   const gyroSpringConfig = { stiffness: 120, damping: 18, mass: 0.8 };
@@ -1265,7 +1698,7 @@ export function ScrollArtifact({
     disable3D ? 0 : (vt as number) * 2.1 - (sx as number) * 2.3,
   );
   const smoothPlumbPullY = useSpring(rawPlumbPullY, { stiffness: 260, damping: 14, mass: 0.72 });
-  const smoothPlumbPullX = useSpring(rawPlumbPullX, { stiffness: 210, damping: 12, mass: 0.78 });
+  const smoothPlumbPullX = useSpring(rawPlumbPullX, { stiffness: 185, damping: 4.4, mass: 1.15 });
   const plumbLineHeightPx = useTransform(smoothPlumbPullY, [0, 46], [28, 68]);
   const plumbAngleDeg = useTransform([smoothVelocityTilt, smoothX, smoothPlumbPullX], ([vt, sx, px]) =>
     disable3D ? -(px as number) * 0.45 : (vt as number) * 3.4 - (sx as number) * 4.5 - (px as number) * 0.45,
@@ -2073,6 +2506,7 @@ export function ScrollArtifact({
 
   const handleAdvanceChapter = () => {
     const next = nextChapterTab;
+    setChapterDir(1);
     setActiveTab(next);
     triggerHaptic(10);
     soundEngine.playParchmentFlip(true);
@@ -2378,10 +2812,10 @@ export function ScrollArtifact({
     if (!plumbOriginRef.current) return;
     e.stopPropagation();
     const shouldClose = plumbReadyRef.current;
+    const releaseOffsetX = rawPlumbPullX.get();
     plumbOriginRef.current = null;
     plumbReadyRef.current = false;
     setIsPlumbReady(false);
-    rawPlumbPullX.set(0);
     rawPlumbPullY.set(0);
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -2390,14 +2824,24 @@ export function ScrollArtifact({
     } catch {
     }
     if (shouldClose) {
+      rawPlumbPullX.set(0);
       onClose();
     } else if (!plumbDidDragRef.current) {
       rawPlumbPullY.set(16);
-      window.setTimeout(() => rawPlumbPullY.set(0), 110);
+      rawPlumbPullX.set(22);
+      window.setTimeout(() => {
+        rawPlumbPullY.set(0);
+        rawPlumbPullX.set(0);
+      }, 95);
       soundEngine.playCordPluck(0.45);
+      soundEngine.playPendulumSwing(0.75, 0.35);
       triggerHaptic(5);
     } else {
+      const kick = Math.abs(releaseOffsetX) < 8 ? 18 : releaseOffsetX * 1.1;
+      rawPlumbPullX.set(kick);
+      window.setTimeout(() => rawPlumbPullX.set(0), 35);
       soundEngine.playCordPluck(0.6);
+      soundEngine.playPendulumSwing(Math.min(1, Math.abs(kick) / 28), 0.35);
     }
   };
 
@@ -2480,6 +2924,11 @@ export function ScrollArtifact({
           });
           return;
         }
+        if (lower === 'f' && activeTab === 'roster' && filteredMembers.length > 1) {
+          e.preventDefault();
+          triggerDrawMember();
+          return;
+        }
         if (lower === 'l') {
           e.preventDefault();
           setIsLoupeActive((prev) => {
@@ -2505,6 +2954,7 @@ export function ScrollArtifact({
           const prevIdx = tabs.indexOf(activeTab);
           const nextTab = tabs[nextIdx];
           if (nextTab && nextTab !== activeTab) {
+            setChapterDir(nextIdx >= prevIdx ? 1 : -1);
             setActiveTab(nextTab);
             triggerHaptic(5);
             soundEngine.playParchmentFlip(nextIdx >= prevIdx);
@@ -2535,7 +2985,7 @@ export function ScrollArtifact({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, searchQuery, activeTab, isLoupeActive, credentialMember, isDeskGuideOpen]);
+  }, [isOpen, onClose, searchQuery, activeTab, isLoupeActive, credentialMember, isDeskGuideOpen, isAdmin]);
 
   const distinctRoles = useMemo(() => {
     const seen = new Set<string>();
@@ -2550,9 +3000,54 @@ export function ScrollArtifact({
     return list.slice(0, 6);
   }, [members]);
 
+  const roleCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of members) {
+      const role = m.primaryRole?.trim();
+      if (role) {
+        counts.set(role, (counts.get(role) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [members]);
+
+  const presenceCensus = useMemo(() => {
+    let voice = 0;
+    let onlineOnly = 0;
+    for (const m of members) {
+      if (m.inVoice) {
+        voice += 1;
+      } else if (m.status && m.status !== 'offline' && m.status !== 'unknown') {
+        onlineOnly += 1;
+      }
+    }
+    const total = Math.max(1, members.length);
+    const offline = Math.max(0, members.length - voice - onlineOnly);
+    return {
+      total: members.length,
+      voice,
+      onlineOnly,
+      onlineTotal: voice + onlineOnly,
+      offline,
+      voicePct: (voice / total) * 100,
+      onlinePct: (onlineOnly / total) * 100,
+      offlinePct: (offline / total) * 100,
+    };
+  }, [members]);
+
+  const pinnedMembers = useMemo(() => {
+    if (pinnedIds.length === 0) return [];
+    const set = new Set(pinnedIds);
+    return members.filter((m) => set.has(m.id));
+  }, [members, pinnedIds]);
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const pinnedSet = pinnedOnly ? new Set(pinnedIds) : null;
     const list = members.filter((m) => {
+      if (pinnedSet && !pinnedSet.has(m.id)) {
+        return false;
+      }
       if (selectedRole !== 'ALL' && m.primaryRole !== selectedRole) {
         return false;
       }
@@ -2604,7 +3099,7 @@ export function ScrollArtifact({
       }
       return a.rankOrder - b.rankOrder;
     });
-  }, [members, searchQuery, selectedRole, presenceFilter, rosterSort]);
+  }, [members, searchQuery, selectedRole, presenceFilter, pinnedOnly, pinnedIds, rosterSort]);
 
   const hierarchyTiers = useMemo(() => {
     const groups = new Map<string, { role: string; minRank: number; members: SyndicateMember[] }>();
@@ -2631,6 +3126,70 @@ export function ScrollArtifact({
     soundEngine.playDossierFold(opening);
     triggerHaptic(5);
     setExpandedId(opening ? memberId : null);
+  };
+
+  const triggerDrawMember = () => {
+    if (isDrawingMember || filteredMembers.length < 2) return;
+    drawTimersRef.current.forEach((id) => window.clearTimeout(id));
+    drawTimersRef.current = [];
+
+    const pool = filteredMembers.filter((m) => m.id !== expandedId);
+    const source = pool.length > 0 ? pool : filteredMembers;
+    const winner = source[Math.floor(Math.random() * source.length)];
+    if (!winner) return;
+
+    const finalizePick = () => {
+      setIsDrawingMember(false);
+      triggerHaptic(12);
+      soundEngine.playCardDraw();
+      if (rosterView === 'hierarchy') {
+        setCollapsedTiers((prev) => ({
+          ...prev,
+          [winner.primaryRole?.trim() || 'Associate']: false,
+        }));
+      }
+      setExpandedId(winner.id);
+      setSpotlightId(winner.id);
+      const scrollTimer = window.setTimeout(() => {
+        document
+          .getElementById(`roster-member-${winner.id}`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 85);
+      const clearTimer = window.setTimeout(() => {
+        setSpotlightId((cur) => (cur === winner.id ? null : cur));
+      }, 2000);
+      drawTimersRef.current.push(scrollTimer, clearTimer);
+    };
+
+    if (prefersReducedMotion || features.tier === 'low') {
+      finalizePick();
+      return;
+    }
+
+    setIsDrawingMember(true);
+    triggerHaptic(6);
+
+    const stepCandidates: SyndicateMember[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const cand =
+        filteredMembers[Math.floor(Math.random() * filteredMembers.length)] ?? winner;
+      stepCandidates.push(cand);
+    }
+    const scheduleMs = [45, 110, 195, 305, 440, 610];
+
+    scheduleMs.forEach((delay, idx) => {
+      const timer = window.setTimeout(() => {
+        if (idx < stepCandidates.length) {
+          const candidate = stepCandidates[idx];
+          setSpotlightId(candidate.id);
+          soundEngine.playRouletteTick(idx / stepCandidates.length);
+          triggerHaptic(4);
+        } else {
+          finalizePick();
+        }
+      }, delay);
+      drawTimersRef.current.push(timer);
+    });
   };
 
   const handleCopyInvite = async () => {
@@ -3719,6 +4278,7 @@ export function ScrollArtifact({
                     if (targetIdx !== null) {
                       e.preventDefault();
                       const nextTab = tabs[targetIdx];
+                      setChapterDir(targetIdx >= idx ? 1 : -1);
                       setActiveTab(nextTab);
                       soundEngine.playParchmentFlip(targetIdx > idx);
                       if (nextTab === 'rules') soundEngine.playRuleStamp();
@@ -3760,6 +4320,7 @@ export function ScrollArtifact({
                         onClick={() => {
                           if (activeTab !== tab.id) {
                             const prevIdx = tabOrder.indexOf(activeTab);
+                            setChapterDir(tabIdx >= prevIdx ? 1 : -1);
                             setActiveTab(tab.id);
                             triggerHaptic(5);
                             soundEngine.playParchmentFlip(tabIdx >= prevIdx);
@@ -3802,44 +4363,89 @@ export function ScrollArtifact({
               >
               <AnimatePresence mode="wait" initial={false}>
                 {activeTab === 'active' ? (
-                  <TopActivePanel
+                  <motion.div
                     key="panel-active"
-                    lang={lang}
-                    members={members}
-                    activityStats={activityStats}
-                    syncedAt={syncedAt}
-                    inviteOnlineCount={inviteOnlineCount}
-                    copiedId={copiedId}
-                    onCopyMember={(m) => void handleCopyUsername(m)}
-                  />
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <TopActivePanel
+                      lang={lang}
+                      members={members}
+                      activityStats={activityStats}
+                      syncedAt={syncedAt}
+                      inviteOnlineCount={inviteOnlineCount}
+                      copiedId={copiedId}
+                      onCopyMember={(m) => void handleCopyUsername(m)}
+                      onComparePair={(leftId, rightId) => {
+                        const left = members.find((m) => m.id === leftId);
+                        const right = members.find((m) => m.id === rightId);
+                        if (left && right) {
+                          soundEngine.playCardDraw();
+                          setCompareLeft(left);
+                          setCompareRight(right);
+                        }
+                      }}
+                    />
+                  </motion.div>
                 ) : activeTab === 'chronicle' ? (
-                  <ChroniclePanel
+                  <motion.div
                     key="panel-chronicle"
-                    lang={lang}
-                    createdAtIso={createdAtIso}
-                    members={members}
-                    activityStats={activityStats}
-                    copiedId={copiedId}
-                    onCopyMember={(m) => void handleCopyUsername(m)}
-                    onInspectCredential={(m) => setCredentialMember(m)}
-                  />
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <ChroniclePanel
+                      lang={lang}
+                      createdAtIso={createdAtIso}
+                      members={members}
+                      activityStats={activityStats}
+                      copiedId={copiedId}
+                      onCopyMember={(m) => void handleCopyUsername(m)}
+                      onInspectCredential={(m) => setCredentialMember(m)}
+                      onFilterRole={(role) => {
+                        setSelectedRole(role);
+                        setPinnedOnly(false);
+                        setChapterDir(-1);
+                        setActiveTab('roster');
+                        soundEngine.playParchmentFlip(false);
+                      }}
+                    />
+                  </motion.div>
                 ) : activeTab === 'rules' ? (
-                  <RulesPanel key="panel-rules" lang={lang} customRules={customRules} />
+                  <motion.div
+                    key="panel-rules"
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <RulesPanel lang={lang} customRules={customRules} />
+                  </motion.div>
                 ) : activeTab === 'mod' && isAdmin ? (
-                  <ModerationPanel
+                  <motion.div
                     key="panel-mod"
-                    lang={lang}
-                    members={members}
-                    initialTargetId={modTargetId}
-                    onClearInitialTarget={() => setModTargetId(null)}
-                    onRefreshRoster={() => onRefresh?.()}
-                  />
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <ModerationPanel
+                      lang={lang}
+                      members={members}
+                      initialTargetId={modTargetId}
+                      onClearInitialTarget={() => setModTargetId(null)}
+                      onRefreshRoster={() => onRefresh?.()}
+                    />
+                  </motion.div>
                 ) : (
                   <motion.div
                     key="panel-roster"
-                    initial={{ opacity: 0, y: 10, rotateX: -2 }}
-                    animate={{ opacity: 1, y: 0, rotateX: 0 }}
-                    exit={{ opacity: 0, y: -8, rotateX: 2 }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20, rotateX: -1.5 }}
+                    animate={{ opacity: 1, x: 0, rotateX: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14, rotateX: 1.5 }}
                     transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                     style={{ transformPerspective: 1000, transformOrigin: 'top center' }}
                   >
@@ -3856,7 +4462,7 @@ export function ScrollArtifact({
                               type="search"
                               value={searchQuery}
                               onChange={(e) => {
-                                soundEngine.playQuillScratch();
+                                soundEngine.playKeystroke(e.target.value.length);
                                 setSearchQuery(e.target.value);
                               }}
                               placeholder={copy.searchPlaceholder}
@@ -3917,6 +4523,8 @@ export function ScrollArtifact({
                               {(['ALL', ...distinctRoles] as const).map((role) => {
                                 const active = selectedRole === role;
                                 const label = role === 'ALL' ? copy.allRolesLabel : role;
+                                const count =
+                                  role === 'ALL' ? members.length : (roleCounts.get(role) ?? 0);
                                 return (
                                   <button
                                     key={role}
@@ -3930,13 +4538,16 @@ export function ScrollArtifact({
                                         setSelectedRole(role);
                                       }
                                     }}
-                                    className={`relative inline-flex min-h-[40px] cursor-pointer items-center px-1 text-xs font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+                                    className={`relative inline-flex min-h-[40px] cursor-pointer items-center gap-1 px-1 text-xs font-medium tracking-wider uppercase whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
                                       active
                                         ? 'text-neutral-950 dark:text-white'
                                         : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-neutral-200'
                                     }`}
                                   >
                                     <span>{label}</span>
+                                    <span className="font-mono text-[10px] opacity-55 tabular-nums">
+                                      {count}
+                                    </span>
                                     {active && (
                                       <motion.span
                                         layoutId="role-tab-underline"
@@ -4047,7 +4658,7 @@ export function ScrollArtifact({
                               })}
                             </div>
 
-                            {/* Ledger List vs Command Hierarchy view toggle */}
+                            {/* Ledger List vs Dossier Cards vs Command Hierarchy view toggle */}
                             <div
                               role="tablist"
                               aria-label="Roster view"
@@ -4056,6 +4667,7 @@ export function ScrollArtifact({
                               {(
                                 [
                                   { id: 'list', label: copy.viewListLabel, icon: LayoutList },
+                                  { id: 'grid', label: copy.viewGridLabel, icon: LayoutGrid },
                                   { id: 'hierarchy', label: copy.viewHierarchyLabel, icon: GitBranch },
                                 ] as const
                               ).map((viewOpt, idx) => {
@@ -4070,7 +4682,11 @@ export function ScrollArtifact({
                                     onClick={() => {
                                       if (rosterView !== viewOpt.id) {
                                         triggerHaptic(5);
-                                        soundEngine.playBrassDetent(idx);
+                                        if (viewOpt.id === 'grid') {
+                                          soundEngine.playCardShuffle();
+                                        } else {
+                                          soundEngine.playBrassDetent(idx);
+                                        }
                                         setRosterView(viewOpt.id);
                                       }
                                     }}
@@ -4097,38 +4713,42 @@ export function ScrollArtifact({
                             {filteredMembers.length > 1 && (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  const pool = filteredMembers.filter((m) => m.id !== expandedId);
-                                  const source = pool.length > 0 ? pool : filteredMembers;
-                                  const pick = source[Math.floor(Math.random() * source.length)];
-                                  if (!pick) return;
-                                  triggerHaptic(10);
-                                  soundEngine.playCardDraw();
-                                  if (rosterView === 'hierarchy') {
-                                    setCollapsedTiers((prev) => ({
-                                      ...prev,
-                                      [pick.primaryRole?.trim() || 'Associate']: false,
-                                    }));
-                                  }
-                                  setExpandedId(pick.id);
-                                  setSpotlightId(pick.id);
-                                  window.setTimeout(() => {
-                                    document
-                                      .getElementById(`roster-member-${pick.id}`)
-                                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                  }, 80);
-                                  window.setTimeout(() => {
-                                    setSpotlightId((cur) => (cur === pick.id ? null : cur));
-                                  }, 1900);
-                                }}
-                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                                disabled={isDrawingMember}
+                                onClick={triggerDrawMember}
+                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 disabled:cursor-wait disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
                               >
-                                <Shuffle className="h-3 w-3" aria-hidden="true" />
-                                <span>{copy.randomSpotlightLabel}</span>
+                                <Shuffle
+                                  className={`h-3 w-3 ${isDrawingMember ? 'animate-spin' : ''}`}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {isDrawingMember ? copy.drawingMemberLabel : copy.randomSpotlightLabel}
+                                </span>
                               </button>
                             )}
 
-                            {(searchQuery.trim() !== '' || selectedRole !== 'ALL' || presenceFilter !== 'all') &&
+                            {pinnedMembers.length > 0 && (
+                              <button
+                                type="button"
+                                aria-pressed={pinnedOnly}
+                                onClick={() => {
+                                  const next = !pinnedOnly;
+                                  triggerHaptic(6);
+                                  soundEngine.playPinLatch(next);
+                                  setPinnedOnly(next);
+                                }}
+                                className={`min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+                                  pinnedOnly ? 'btn-keycap-active' : 'btn-keycap'
+                                }`}
+                              >
+                                <Pin className={`h-3 w-3 ${pinnedOnly ? 'rotate-45' : ''}`} aria-hidden="true" />
+                                <span className="tabular-nums">
+                                  {copy.pinnedFilterOnlyLabel} · {pinnedMembers.length}
+                                </span>
+                              </button>
+                            )}
+
+                            {(searchQuery.trim() !== '' || selectedRole !== 'ALL' || presenceFilter !== 'all' || pinnedOnly) &&
                               filteredMembers.length > 0 && (
                                 <div className="flex items-center gap-2 text-[11px] font-mono text-neutral-600 tabular-nums dark:text-neutral-400">
                                   <span>{copy.filteredCountLabel(filteredMembers.length, members.length)}</span>
@@ -4139,6 +4759,7 @@ export function ScrollArtifact({
                                       setSearchQuery('');
                                       setSelectedRole('ALL');
                                       setPresenceFilter('all');
+                                      setPinnedOnly(false);
                                     }}
                                     className="btn-keycap cursor-pointer px-2.5 py-1 text-[10px] tracking-wider uppercase"
                                   >
@@ -4148,6 +4769,173 @@ export function ScrollArtifact({
                               )}
                           </div>
                         </div>
+
+                        {presenceCensus.total > 0 && (
+                          <div className="mt-3.5 border-t border-neutral-200/80 pt-3 dark:border-neutral-800/80">
+                            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tracking-[0.12em] uppercase tabular-nums">
+                              <span className="text-neutral-500 dark:text-neutral-400">
+                                {copy.censusBarLabel}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-3 text-neutral-700 dark:text-neutral-300">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = presenceFilter === 'voice' ? 'all' : 'voice';
+                                    triggerHaptic(5);
+                                    soundEngine.playBrassDetent(next === 'voice' ? 2 : 0);
+                                    setPresenceFilter(next);
+                                  }}
+                                  className={`inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-100 ${
+                                    presenceFilter === 'voice'
+                                      ? 'font-semibold text-neutral-950 underline decoration-neutral-950 underline-offset-4 dark:text-white dark:decoration-white'
+                                      : 'opacity-80'
+                                  }`}
+                                >
+                                  <span className="h-2 w-2 bg-neutral-950 dark:bg-white" aria-hidden="true" />
+                                  <span>
+                                    {copy.presenceVoiceLabel} · {presenceCensus.voice}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = presenceFilter === 'online' ? 'all' : 'online';
+                                    triggerHaptic(5);
+                                    soundEngine.playBrassDetent(next === 'online' ? 1 : 0);
+                                    setPresenceFilter(next);
+                                  }}
+                                  className={`inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-100 ${
+                                    presenceFilter === 'online'
+                                      ? 'font-semibold text-neutral-950 underline decoration-neutral-950 underline-offset-4 dark:text-white dark:decoration-white'
+                                      : 'opacity-80'
+                                  }`}
+                                >
+                                  <span className="h-2 w-2 bg-neutral-500 dark:bg-neutral-400" aria-hidden="true" />
+                                  <span>
+                                    {copy.presenceOnlineLabel} · {presenceCensus.onlineTotal}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (presenceFilter !== 'all') {
+                                      triggerHaptic(5);
+                                      soundEngine.playBrassDetent(0);
+                                      setPresenceFilter('all');
+                                    }
+                                  }}
+                                  className={`inline-flex cursor-pointer items-center gap-1.5 transition-opacity hover:opacity-100 ${
+                                    presenceFilter === 'all'
+                                      ? 'font-semibold text-neutral-950 dark:text-white'
+                                      : 'opacity-65'
+                                  }`}
+                                >
+                                  <span
+                                    className="h-2 w-2 border border-neutral-400 bg-neutral-200 dark:border-neutral-600 dark:bg-neutral-800"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {copy.censusOfflineLabel} · {presenceCensus.offline}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div
+                              role="group"
+                              aria-label={copy.censusBarLabel}
+                              className="mt-2 flex h-1.5 w-full overflow-hidden rounded-[1px] border border-neutral-300/80 bg-neutral-200/70 dark:border-neutral-800 dark:bg-neutral-900"
+                            >
+                              {presenceCensus.voice > 0 && (
+                                <motion.button
+                                  type="button"
+                                  aria-label={`${copy.presenceVoiceLabel}: ${presenceCensus.voice}`}
+                                  initial={false}
+                                  animate={{ width: `${presenceCensus.voicePct}%` }}
+                                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                                  onClick={() => {
+                                    const next = presenceFilter === 'voice' ? 'all' : 'voice';
+                                    triggerHaptic(5);
+                                    soundEngine.playBrassDetent(next === 'voice' ? 2 : 0);
+                                    setPresenceFilter(next);
+                                  }}
+                                  className="h-full cursor-pointer bg-neutral-950 transition-opacity hover:opacity-85 dark:bg-white"
+                                />
+                              )}
+                              {presenceCensus.onlineOnly > 0 && (
+                                <motion.button
+                                  type="button"
+                                  aria-label={`${copy.presenceOnlineLabel}: ${presenceCensus.onlineTotal}`}
+                                  initial={false}
+                                  animate={{ width: `${presenceCensus.onlinePct}%` }}
+                                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                                  onClick={() => {
+                                    const next = presenceFilter === 'online' ? 'all' : 'online';
+                                    triggerHaptic(5);
+                                    soundEngine.playBrassDetent(next === 'online' ? 1 : 0);
+                                    setPresenceFilter(next);
+                                  }}
+                                  className="h-full cursor-pointer bg-neutral-500 transition-opacity hover:opacity-85 dark:bg-neutral-400"
+                                />
+                              )}
+                              {presenceCensus.offline > 0 && (
+                                <motion.button
+                                  type="button"
+                                  aria-label={`${copy.censusOfflineLabel}: ${presenceCensus.offline}`}
+                                  initial={false}
+                                  animate={{ width: `${presenceCensus.offlinePct}%` }}
+                                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                                  onClick={() => {
+                                    if (presenceFilter !== 'all') {
+                                      triggerHaptic(5);
+                                      soundEngine.playBrassDetent(0);
+                                      setPresenceFilter('all');
+                                    }
+                                  }}
+                                  className="h-full cursor-pointer bg-neutral-200 transition-opacity hover:opacity-85 dark:bg-neutral-800"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {pinnedMembers.length > 0 && !pinnedOnly && (
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-neutral-200/80 pt-3 dark:border-neutral-800/80">
+                            <span className="inline-flex items-center gap-1 font-mono text-[10px] tracking-[0.12em] text-neutral-500 uppercase dark:text-neutral-400">
+                              <Pin className="h-3 w-3 rotate-45" aria-hidden="true" />
+                              <span>{copy.pinnedStripTitle}:</span>
+                            </span>
+                            {pinnedMembers.map((pm) => (
+                              <button
+                                key={`pinned-chip-${pm.id}`}
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6);
+                                  soundEngine.playTapDetent();
+                                  if (rosterView === 'hierarchy') {
+                                    setCollapsedTiers((prev) => ({
+                                      ...prev,
+                                      [pm.primaryRole?.trim() || 'Associate']: false,
+                                    }));
+                                  }
+                                  setExpandedId(pm.id);
+                                  setSpotlightId(pm.id);
+                                  window.setTimeout(() => {
+                                    document
+                                      .getElementById(`roster-member-${pm.id}`)
+                                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                  }, 80);
+                                  window.setTimeout(() => {
+                                    setSpotlightId((cur) => (cur === pm.id ? null : cur));
+                                  }, 1600);
+                                }}
+                                className="btn-keycap cursor-pointer gap-1.5 px-2.5 py-1 font-display text-sm font-semibold text-neutral-950 dark:text-white"
+                              >
+                                <span dir="auto">{pm.displayName}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
 
                         {compareLeft && !compareRight && (
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-neutral-900 bg-neutral-950/[0.03] px-3 py-2 dark:border-neutral-400 dark:bg-white/[0.03]">
@@ -4248,6 +5036,7 @@ export function ScrollArtifact({
                             setSearchQuery('');
                             setSelectedRole('ALL');
                             setPresenceFilter('all');
+                            setPinnedOnly(false);
                           }}
                           className="btn-keycap mt-5 min-h-[40px] cursor-pointer px-5 py-2 font-mono text-xs font-medium tracking-wider uppercase"
                         >
@@ -4378,10 +5167,14 @@ export function ScrollArtifact({
                                             : copy.compareBtnLabel
                                         }
                                         isComparePinned={compareLeft?.id === member.id}
+                                        isPinned={pinnedIds.includes(member.id)}
+                                        pinMemberLabel={copy.pinMemberLabel}
+                                        unpinMemberLabel={copy.unpinMemberLabel}
                                         onCopy={(m) => void handleCopyUsername(m)}
                                         onToggleExpand={handleToggleExpand}
                                         onInspectCredential={(m) => setCredentialMember(m)}
                                         onCompare={handleTriggerCompare}
+                                        onTogglePin={togglePinMember}
                                         onModerate={(m) => {
                                           setModTargetId(m.id);
                                           setActiveTab('mod');
@@ -4393,6 +5186,58 @@ export function ScrollArtifact({
                                 </ul>
                               )}
                             </section>
+                          );
+                        })}
+                      </div>
+                    ) : rosterView === 'grid' ? (
+                      <div className="grid grid-cols-1 gap-3.5 pt-4 sm:grid-cols-2">
+                        {filteredMembers.map((member, index) => {
+                          const year = formatYear(member.joinedAt);
+                          const originalIdx = members.indexOf(member);
+                          const rankNumber = originalIdx >= 0 ? originalIdx + 1 : index + 1;
+                          const isLeader =
+                            rankNumber === 1 &&
+                            selectedRole === 'ALL' &&
+                            !searchQuery.trim() &&
+                            rosterSort === 'rank';
+                          return (
+                            <RosterGridCard
+                              key={member.id}
+                              member={member}
+                              lang={lang}
+                              index={index}
+                              rankNumber={rankNumber}
+                              isLeader={isLeader}
+                              isCopied={copiedId === member.id}
+                              isSpotlighted={spotlightId === member.id}
+                              sinceText={year ? copy.sinceLabel(year) : ''}
+                              inVoiceBadge={copy.inVoiceBadge}
+                              copiedLabel={copy.copiedLabel}
+                              copyUsernameHint={copy.copyUsernameHint}
+                              issueCredentialLabel={copy.issueCredentialLabel}
+                              copyProfileLinkLabel={copy.copyProfileLinkLabel}
+                              copiedLinkLabel={copy.copiedLinkLabel}
+                              isAdmin={isAdmin}
+                              moderateMemberLabel={copy.moderateMemberLabel}
+                              compareLabel={
+                                compareLeft?.id === member.id
+                                  ? copy.compareQueuedBtnLabel
+                                  : copy.compareBtnLabel
+                              }
+                              isComparePinned={compareLeft?.id === member.id}
+                              isPinned={pinnedIds.includes(member.id)}
+                              pinMemberLabel={copy.pinMemberLabel}
+                              unpinMemberLabel={copy.unpinMemberLabel}
+                              onCopy={(m) => void handleCopyUsername(m)}
+                              onInspectCredential={(m) => setCredentialMember(m)}
+                              onCompare={handleTriggerCompare}
+                              onTogglePin={togglePinMember}
+                              onModerate={(m) => {
+                                setModTargetId(m.id);
+                                setActiveTab('mod');
+                                soundEngine.playParchmentFlip(true);
+                              }}
+                            />
                           );
                         })}
                       </div>
@@ -4447,10 +5292,14 @@ export function ScrollArtifact({
                                   : copy.compareBtnLabel
                               }
                               isComparePinned={compareLeft?.id === member.id}
+                              isPinned={pinnedIds.includes(member.id)}
+                              pinMemberLabel={copy.pinMemberLabel}
+                              unpinMemberLabel={copy.unpinMemberLabel}
                               onCopy={(m) => void handleCopyUsername(m)}
                               onToggleExpand={handleToggleExpand}
                               onInspectCredential={(m) => setCredentialMember(m)}
                               onCompare={handleTriggerCompare}
+                              onTogglePin={togglePinMember}
                               onModerate={(m) => {
                                 setModTargetId(m.id);
                                 setActiveTab('mod');
@@ -4845,7 +5694,7 @@ export function ScrollArtifact({
           >
             <PhysicalButton
               onClick={() => {
-                soundEngine.playPageTurn();
+                soundEngine.playScrollReturn();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               magneticStrength={2}
@@ -4854,8 +5703,35 @@ export function ScrollArtifact({
               soundMode="none"
               aria-label={copy.backToTopLabel}
               title={copy.backToTopLabel}
-              className="btn-keycap h-11 w-11 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+              className="btn-keycap relative h-11 w-11 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
             >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 44 44"
+                className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
+              >
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="19"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  className="opacity-15"
+                />
+                <circle
+                  cx="22"
+                  cy="22"
+                  r="19"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeDasharray={2 * Math.PI * 19}
+                  strokeDashoffset={2 * Math.PI * 19 * (1 - scrollProgress)}
+                  strokeLinecap="round"
+                  className="opacity-85 transition-[stroke-dashoffset] duration-150 ease-out"
+                />
+              </svg>
               <ArrowUp className="relative z-10 h-4 w-4" />
             </PhysicalButton>
           </motion.div>

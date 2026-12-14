@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  AnimatePresence,
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+} from 'motion/react';
 import { Check, Copy, Download, X } from 'lucide-react';
+import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
 import { formatVoiceDuration } from '../utils/formatVoice';
@@ -60,6 +68,10 @@ export function MemberCredentialModal({
 }: MemberCredentialModalProps) {
   const copy = getCopy(lang);
   const prefersReducedMotion = useReducedMotion();
+  const { features } = useGraphics();
+  const enable3D = !prefersReducedMotion && features.tiltAndSensors;
+  const enableSpotlights = !prefersReducedMotion && features.pointerEffects === 'full';
+
   const [paperTheme, setPaperTheme] = useState<'light' | 'dark'>(() => {
     if (typeof document !== 'undefined' && document.documentElement.classList.contains('dark')) {
       return 'dark';
@@ -68,6 +80,47 @@ export function MemberCredentialModal({
   });
   const [isDownloading, setIsDownloading] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [stampCount, setStampCount] = useState(0);
+
+  const rawRotX = useMotionValue(0);
+  const rawRotY = useMotionValue(0);
+  const rawGlowX = useMotionValue(50);
+  const rawGlowY = useMotionValue(50);
+  const smoothRotX = useSpring(rawRotX, { stiffness: 220, damping: 24 });
+  const smoothRotY = useSpring(rawRotY, { stiffness: 220, damping: 24 });
+  const sheenBg = useMotionTemplate`radial-gradient(360px circle at ${rawGlowX}% ${rawGlowY}%, ${
+    paperTheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(12,12,10,0.06)'
+  }, transparent 70%)`;
+
+  useEffect(() => {
+    setStampCount(0);
+    rawRotX.set(0);
+    rawRotY.set(0);
+  }, [member?.id, rawRotX, rawRotY]);
+
+  const handleCardPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!enable3D && !enableSpotlights) return;
+    if (e.pointerType === 'touch') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+    if (enable3D) {
+      rawRotX.set((0.5 - ny) * 6.5);
+      rawRotY.set((nx - 0.5) * 8);
+    }
+    if (enableSpotlights) {
+      rawGlowX.set(nx * 100);
+      rawGlowY.set(ny * 100);
+    }
+  };
+
+  const handleCardPointerLeave = () => {
+    rawRotX.set(0);
+    rawRotY.set(0);
+    rawGlowX.set(50);
+    rawGlowY.set(50);
+  };
 
   useEffect(() => {
     if (!member) return;
@@ -404,13 +457,32 @@ export function MemberCredentialModal({
             </div>
 
             {/* Archival Credential Specimen */}
-            <div
-              className={`relative border p-5 transition-colors sm:p-7 ${
+            <motion.div
+              onPointerMove={handleCardPointerMove}
+              onPointerLeave={handleCardPointerLeave}
+              onPointerCancel={handleCardPointerLeave}
+              style={
+                enable3D
+                  ? {
+                      rotateX: smoothRotX,
+                      rotateY: smoothRotY,
+                      transformPerspective: 1100,
+                    }
+                  : undefined
+              }
+              className={`group/card relative overflow-hidden border p-5 transition-colors sm:p-7 ${
                 paperTheme === 'dark'
                   ? 'border-neutral-700 bg-[#0d0d10] text-neutral-100'
                   : 'border-neutral-300 bg-[#fbfaf6] text-neutral-950'
               }`}
             >
+              {enableSpotlights && (
+                <motion.span
+                  aria-hidden="true"
+                  style={{ backgroundImage: sheenBg }}
+                  className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover/card:opacity-100"
+                />
+              )}
               {/* Hairline corner registration marks */}
               <span
                 aria-hidden="true"
@@ -546,21 +618,65 @@ export function MemberCredentialModal({
               </dl>
 
               <div className="mt-4 flex items-center justify-between gap-4">
-                <div className="space-y-1 font-mono text-[10px] tracking-wider uppercase opacity-65">
+                <div className="space-y-1 font-mono text-[10px] tracking-wider uppercase opacity-75">
                   <p className="tabular-nums">ID · {member.id}</p>
                   <p>{copy.credentialSealCaption}</p>
+                  {stampCount > 0 && (
+                    <motion.span
+                      key={`cred-verified-${stampCount}`}
+                      initial={prefersReducedMotion ? false : { scale: 1.35, opacity: 0, rotate: -6 }}
+                      animate={{ scale: 1, opacity: 1, rotate: -2 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 20 }}
+                      className="mt-1 inline-flex items-center gap-1 rounded-[2px] border border-current px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-[0.14em]"
+                    >
+                      <Check className="h-2.5 w-2.5" aria-hidden="true" />
+                      <span>{copy.credentialVerifiedBadge}</span>
+                    </motion.span>
+                  )}
                 </div>
 
-                <div className="relative h-12 w-12 shrink-0 rounded-full border border-current/30 p-0.5">
-                  <img
+                <motion.button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playWaxSealPress();
+                    triggerHaptic(14);
+                    setStampCount((n) => n + 1);
+                  }}
+                  whileHover={enable3D ? { scale: 1.07 } : undefined}
+                  whileTap={{ scale: 0.84 }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 18 }}
+                  aria-label={copy.credentialStampHint}
+                  title={copy.credentialStampHint}
+                  className="relative h-12 w-12 shrink-0 cursor-pointer rounded-full border border-current/35 p-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                >
+                  {stampCount > 0 && !prefersReducedMotion && (
+                    <motion.span
+                      key={`cred-seal-ring-${stampCount}`}
+                      aria-hidden="true"
+                      initial={{ scale: 0.75, opacity: 0.85 }}
+                      animate={{ scale: 2.15, opacity: 0 }}
+                      transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                      className="pointer-events-none absolute inset-0 rounded-full border border-current/60"
+                    />
+                  )}
+                  <motion.img
+                    key={`cred-seal-img-${stampCount}`}
+                    initial={
+                      stampCount > 0 && !prefersReducedMotion
+                        ? { scale: 1.25, rotate: (stampCount * 23 - 15) % 360 }
+                        : false
+                    }
+                    animate={{ scale: 1, rotate: prefersReducedMotion ? 0 : (stampCount * 23) % 360 }}
+                    transition={{ type: 'spring', stiffness: 440, damping: 20 }}
                     src={fedoraSeal}
                     alt={copy.title}
                     referrerPolicy="no-referrer"
                     className="h-full w-full rounded-full object-cover grayscale contrast-125"
                   />
-                </div>
+                </motion.button>
               </div>
-            </div>
+            </motion.div>
 
             {/* Modal Actions */}
             <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
