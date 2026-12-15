@@ -150,7 +150,12 @@ function matchesAuditCategory(action: ModAuditAction, filter: AuditFilterCategor
     );
   }
   if (filter === 'roles_nick') {
-    return action === 'nick_change' || action === 'role_add' || action === 'role_remove';
+    return (
+      action === 'nick_change' ||
+      action === 'role_add' ||
+      action === 'role_remove' ||
+      action === 'temp_role'
+    );
   }
   if (filter === 'strikes') return action === 'warning_add' || action === 'warning_remove';
   if (filter === 'decree') return action === 'announcement_set' || action === 'announcement_clear';
@@ -166,6 +171,9 @@ function matchesAuditCategory(action: ModAuditAction, filter: AuditFilterCategor
       action === 'thread_create' ||
       action === 'bot_nick' ||
       action === 'bot_welcome_config' ||
+      action === 'bot_responder' ||
+      action === 'bot_reaction_role' ||
+      action === 'bot_sticky' ||
       action === 'message_edit' ||
       action === 'message_delete' ||
       action === 'message_pin' ||
@@ -189,7 +197,13 @@ function matchesAuditCategory(action: ModAuditAction, filter: AuditFilterCategor
       action === 'role_update' ||
       action === 'role_delete' ||
       action === 'event_create' ||
-      action === 'event_delete'
+      action === 'event_delete' ||
+      action === 'raid_lockdown' ||
+      action === 'guild_update' ||
+      action === 'automod_rule' ||
+      action === 'emoji_manage' ||
+      action === 'webhook_manage' ||
+      action === 'prune_members'
     );
   }
   return true;
@@ -295,6 +309,32 @@ export function ModerationPanel({
   const [newEventLocation, setNewEventLocation] = useState('');
   const [newEventStart, setNewEventStart] = useState(defaultEventStartValue);
 
+  // Timed Temp Roles, Raid Lockdown, Governance, AutoMod, Emojis, Webhooks & Prune
+  const [tempRoleId, setTempRoleId] = useState('');
+  const [tempRoleHours, setTempRoleHours] = useState<1 | 6 | 24 | 72 | 168>(24);
+  const [confirmRaidLockdown, setConfirmRaidLockdown] = useState(false);
+  const [govName, setGovName] = useState('');
+  const [govVerifyLevel, setGovVerifyLevel] = useState(1);
+  const [govNotifyLevel, setGovNotifyLevel] = useState(1);
+  const [govContentFilter, setGovContentFilter] = useState(1);
+  const [govHydrated, setGovHydrated] = useState(false);
+  const [autoModMode, setAutoModMode] = useState<'keyword' | 'mention_spam'>('keyword');
+  const [autoModName, setAutoModName] = useState('');
+  const [autoModKeywords, setAutoModKeywords] = useState('');
+  const [autoModMentionLimit, setAutoModMentionLimit] = useState('6');
+  const [autoModTimeoutSeconds, setAutoModTimeoutSeconds] = useState('0');
+  const [autoModAlertChannelId, setAutoModAlertChannelId] = useState('');
+  const [emojiName, setEmojiName] = useState('');
+  const [emojiImageUrl, setEmojiImageUrl] = useState('');
+  const [confirmDeleteEmojiId, setConfirmDeleteEmojiId] = useState<string | null>(null);
+  const [webhookChannelId, setWebhookChannelId] = useState('');
+  const [webhookName, setWebhookName] = useState('');
+  const [webhookTestText, setWebhookTestText] = useState<Record<string, string>>({});
+  const [pruneDays, setPruneDays] = useState<7 | 14 | 30>(30);
+  const [prunePreviewCount, setPrunePreviewCount] = useState<number | null>(null);
+  const [loadingPrunePreview, setLoadingPrunePreview] = useState(false);
+  const [confirmPrune, setConfirmPrune] = useState(false);
+
   const loadOverview = useCallback(async () => {
     try {
       const res = await fetch('/api/mod/overview', { credentials: 'include' });
@@ -355,7 +395,19 @@ export function ModerationPanel({
     if (!batchRoleId && overview.roles.length > 0) {
       setBatchRoleId(overview.roles[0].id);
     }
-  }, [batchRoleId, moveChannelId, newEventChannelId, overview]);
+    if (!tempRoleId && overview.roles.length > 0) {
+      setTempRoleId(overview.roles[0].id);
+    }
+  }, [batchRoleId, moveChannelId, newEventChannelId, overview, tempRoleId]);
+
+  useEffect(() => {
+    if (!overview?.guildGovernance || govHydrated) return;
+    setGovName(overview.guildGovernance.name);
+    setGovVerifyLevel(overview.guildGovernance.verificationLevel);
+    setGovNotifyLevel(overview.guildGovernance.defaultMessageNotifications);
+    setGovContentFilter(overview.guildGovernance.explicitContentFilter);
+    setGovHydrated(true);
+  }, [govHydrated, overview?.guildGovernance]);
 
   useEffect(() => {
     if (overview && overview.textChannels.length > 0) {
@@ -365,8 +417,11 @@ export function ModerationPanel({
       if (!inviteChannelId) {
         setInviteChannelId(overview.textChannels[0].id);
       }
+      if (!webhookChannelId) {
+        setWebhookChannelId(overview.textChannels[0].id);
+      }
     }
-  }, [inspectorChannelId, inviteChannelId, overview]);
+  }, [inspectorChannelId, inviteChannelId, overview, webhookChannelId]);
 
   useEffect(() => {
     if (rulesDirty) return;
@@ -1460,6 +1515,236 @@ export function ModerationPanel({
     }
   };
 
+  const handleAssignTempRole = () => {
+    if (!selectedTargetId || !tempRoleId) return;
+    void executeModRequest(
+      `temp-role-${tempRoleId}`,
+      `/api/mod/member/${selectedTargetId}/temp-role`,
+      'POST',
+      { roleId: tempRoleId, hours: tempRoleHours },
+      `${copy.modTempRoleAssignBtn} (${tempRoleHours}h) — OK`,
+      false,
+      true,
+    );
+  };
+
+  const handleRevokeTempRole = (id: string, roleName: string) => {
+    void executeModRequest(
+      `revoke-temp-${id}`,
+      `/api/mod/temp-role/${encodeURIComponent(id)}`,
+      'DELETE',
+      {},
+      `${roleName}: ${copy.modTempRoleRevokeBtn} — OK`,
+      false,
+      true,
+    );
+  };
+
+  const handleRaidLockdown = async (locked: boolean) => {
+    const ok = await executeModRequest(
+      locked ? 'raid-lock' : 'raid-unlock',
+      '/api/mod/raid-lockdown',
+      'POST',
+      { locked, reason: reason.trim() || undefined },
+      locked ? `${copy.modRaidLockAllBtn} — OK` : `${copy.modRaidUnlockAllBtn} — OK`,
+      true,
+      false,
+    );
+    if (ok) {
+      setConfirmRaidLockdown(false);
+    }
+  };
+
+  const handleSaveGovernance = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!govName.trim()) return;
+    const ok = await executeModRequest(
+      'save-gov',
+      '/api/mod/guild/profile',
+      'POST',
+      {
+        name: govName.trim(),
+        verificationLevel: govVerifyLevel,
+        defaultMessageNotifications: govNotifyLevel,
+        explicitContentFilter: govContentFilter,
+      },
+      `${copy.modGovernanceSaveBtn} — OK`,
+      false,
+      true,
+    );
+    if (ok) {
+      setGovHydrated(false);
+    }
+  };
+
+  const handleCreateAutoMod = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!autoModName.trim()) return;
+    const ok = await executeModRequest(
+      'create-automod',
+      '/api/mod/automod',
+      'POST',
+      {
+        name: autoModName.trim(),
+        mode: autoModMode,
+        keywordsText: autoModMode === 'keyword' ? autoModKeywords : undefined,
+        mentionLimit:
+          autoModMode === 'mention_spam' ? Number(autoModMentionLimit) || 6 : undefined,
+        timeoutSeconds: Number(autoModTimeoutSeconds) || 0,
+        alertChannelId: autoModAlertChannelId || undefined,
+      },
+      `${copy.modAutoModCreateBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setAutoModName('');
+      setAutoModKeywords('');
+    }
+  };
+
+  const handleToggleAutoMod = (ruleId: string, name: string, enabled: boolean) => {
+    void executeModRequest(
+      `toggle-automod-${ruleId}`,
+      `/api/mod/automod/${encodeURIComponent(ruleId)}/toggle`,
+      'POST',
+      { enabled, name },
+      `${name} — ${enabled ? copy.modAutoModEnableBtn : copy.modAutoModPauseBtn}`,
+      false,
+      false,
+    );
+  };
+
+  const handleDeleteAutoMod = (ruleId: string, name: string) => {
+    void executeModRequest(
+      `del-automod-${ruleId}`,
+      `/api/mod/automod/${encodeURIComponent(ruleId)}`,
+      'DELETE',
+      { name },
+      `${name} — OK`,
+      true,
+      false,
+    );
+  };
+
+  const handleUploadEmoji = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!emojiName.trim() || !emojiImageUrl.trim()) return;
+    const ok = await executeModRequest(
+      'upload-emoji',
+      '/api/mod/emoji',
+      'POST',
+      { name: emojiName.trim(), imageUrl: emojiImageUrl.trim() },
+      `:${emojiName.trim()}: — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setEmojiName('');
+      setEmojiImageUrl('');
+    }
+  };
+
+  const handleDeleteEmoji = async (emojiId: string, name: string) => {
+    const ok = await executeModRequest(
+      `del-emoji-${emojiId}`,
+      `/api/mod/emoji/${encodeURIComponent(emojiId)}`,
+      'DELETE',
+      { name },
+      `:${name}: — OK`,
+      true,
+      false,
+    );
+    if (ok) {
+      setConfirmDeleteEmojiId(null);
+    }
+  };
+
+  const handleCreateWebhook = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!webhookChannelId || !webhookName.trim()) return;
+    const ok = await executeModRequest(
+      'create-webhook',
+      '/api/mod/webhook',
+      'POST',
+      { channelId: webhookChannelId, name: webhookName.trim() },
+      `${copy.modWebhookCreateBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setWebhookName('');
+    }
+  };
+
+  const handleTestWebhook = async (webhookId: string, name: string) => {
+    const content = (webhookTestText[webhookId] ?? '').trim();
+    const ok = await executeModRequest(
+      `test-wh-${webhookId}`,
+      `/api/mod/webhook/${encodeURIComponent(webhookId)}/test`,
+      'POST',
+      { content, name },
+      `${copy.modWebhookTestBtn}: ${name} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setWebhookTestText((prev) => ({ ...prev, [webhookId]: '' }));
+    }
+  };
+
+  const handleDeleteWebhook = (webhookId: string, name: string) => {
+    void executeModRequest(
+      `del-wh-${webhookId}`,
+      `/api/mod/webhook/${encodeURIComponent(webhookId)}`,
+      'DELETE',
+      { name },
+      `${name} — OK`,
+      true,
+      false,
+    );
+  };
+
+  const handlePreviewPrune = async () => {
+    setLoadingPrunePreview(true);
+    setFeedback(null);
+    setConfirmPrune(false);
+    try {
+      const res = await fetch(`/api/mod/prune-preview?days=${pruneDays}`, {
+        credentials: 'include',
+      });
+      const data = (await res.json().catch(() => ({}))) as { count?: number; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to preview inactive member prune.');
+      }
+      soundEngine.playTapDetent();
+      setPrunePreviewCount(typeof data.count === 'number' ? data.count : 0);
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Unable to preview inactive member prune.',
+      });
+    } finally {
+      setLoadingPrunePreview(false);
+    }
+  };
+
+  const handleExecutePrune = async () => {
+    const ok = await executeModRequest(
+      'exec-prune',
+      '/api/mod/prune',
+      'POST',
+      { days: pruneDays, reason: reason.trim() || undefined },
+      `${copy.modPruneExecuteBtn} (${pruneDays}d) — OK`,
+      true,
+      true,
+    );
+    if (ok) {
+      setConfirmPrune(false);
+      setPrunePreviewCount(null);
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -2362,6 +2647,84 @@ export function ModerationPanel({
                       </p>
                     )}
                   </div>
+
+                  {/* Timed Temporary Role Assignment */}
+                  {overview && overview.roles.length > 0 && !isTargetOwner && (
+                    <div className="space-y-2.5 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+                      <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] text-neutral-700 uppercase dark:text-neutral-300">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        <span>{copy.modTempRoleHeading}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={tempRoleId}
+                          onChange={(e) => setTempRoleId(e.target.value)}
+                          className="min-h-[34px] min-w-[150px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 font-mono text-[11px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                        >
+                          {overview.roles.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                        {([1, 6, 24, 72, 168] as const).map((hrs) => (
+                          <button
+                            key={hrs}
+                            type="button"
+                            onClick={() => setTempRoleHours(hrs)}
+                            className={`min-h-[34px] cursor-pointer px-2 py-1 font-mono text-[10px] tabular-nums ${
+                              tempRoleHours === hrs ? 'btn-keycap-active' : 'btn-keycap'
+                            }`}
+                          >
+                            {hrs >= 24 ? `${hrs / 24}d` : `${hrs}h`}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={busyAction !== null || !tempRoleId}
+                          onClick={handleAssignTempRole}
+                          className="btn-keycap-primary min-h-[34px] cursor-pointer gap-1 px-3 py-1 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>{copy.modTempRoleAssignBtn}</span>
+                        </button>
+                      </div>
+
+                      {overview.tempRoles.length > 0 && (
+                        <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                          {overview.tempRoles.map((tr) => (
+                            <li
+                              key={tr.id}
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                            >
+                              <div className="min-w-0 font-mono text-[10px]">
+                                <span className="font-semibold text-neutral-950 dark:text-white">
+                                  {tr.roleName}
+                                </span>
+                                <span className="text-neutral-500 dark:text-neutral-400">
+                                  {' · '}
+                                  {tr.displayName}
+                                  {' · '}
+                                  {copy.modTempRoleExpiresPrefix}{' '}
+                                  <span className="tabular-nums">
+                                    {formatModTimestamp(tr.expiresAt, lang)}
+                                  </span>
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() => handleRevokeTempRole(tr.id, tr.roleName)}
+                                className="btn-keycap-danger cursor-pointer px-2 py-1 font-mono text-[9.5px] whitespace-nowrap uppercase"
+                              >
+                                {copy.modTempRoleRevokeBtn}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Member Strikes & Warnings */}
@@ -2687,6 +3050,9 @@ export function ModerationPanel({
           dispatches={overview?.botDispatches ?? []}
           templates={overview?.botTemplates ?? []}
           scheduledDispatches={overview?.scheduledDispatches ?? []}
+          autoResponders={overview?.autoResponders ?? []}
+          reactionRolePanels={overview?.reactionRolePanels ?? []}
+          stickyMessages={overview?.stickyMessages ?? []}
           welcomeConfig={
             overview?.welcomeConfig ?? {
               enabled: false,
@@ -2935,9 +3301,616 @@ export function ModerationPanel({
         </div>
       )}
 
-      {/* Sub-view 3: Server Slowmode & Live Family Rules Editor */}
+      {/* Sub-view 3: Server Lockdown, Governance, AutoMod, Emojis, Channels, Roles, Events & Rules */}
       {subView === 'server' && (
         <div className="mt-5 space-y-6">
+          {/* Emergency Raid Lockdown Banner */}
+          {(() => {
+            const totalText = overview?.textChannels.length ?? 0;
+            const lockedText = overview?.textChannels.filter((c) => c.locked).length ?? 0;
+            return (
+              <section className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{copy.modRaidLockdownHeading}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                      {copy.modRaidLockdownSubheading}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="border border-neutral-300 px-2.5 py-1 font-mono text-[10px] text-neutral-700 tabular-nums uppercase dark:border-neutral-700 dark:text-neutral-300">
+                      {copy.modRaidLockdownStatusLabel(lockedText, totalText)}
+                    </span>
+                    {confirmRaidLockdown ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleRaidLockdown(true)}
+                          className="btn-keycap-danger min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+                        >
+                          <Lock className="h-3 w-3" />
+                          <span>{copy.modRaidLockConfirmBtn}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRaidLockdown(false)}
+                          className="btn-keycap min-h-[34px] cursor-pointer px-2.5 py-1.5 font-mono text-[10px] uppercase"
+                        >
+                          {copy.modCancelLabel}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null || totalText === 0}
+                        onClick={() => {
+                          soundEngine.playTapDetent();
+                          setConfirmRaidLockdown(true);
+                        }}
+                        className="btn-keycap-danger min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                      >
+                        <Lock className="h-3 w-3" />
+                        <span>{copy.modRaidLockAllBtn}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyAction !== null || lockedText === 0}
+                      onClick={() => void handleRaidLockdown(false)}
+                      className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                    >
+                      <Unlock className="h-3 w-3" />
+                      <span>{copy.modRaidUnlockAllBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
+          {/* Server Governance & Security Levels */}
+          <form
+            onSubmit={(e) => void handleSaveGovernance(e)}
+            className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5"
+          >
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modGovernanceHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modGovernanceSubheading}
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="block space-y-1">
+                <span className="block font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                  {copy.modGovernanceNameLabel}
+                </span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={govName}
+                  onChange={(e) => setGovName(e.target.value)}
+                  className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="block font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                  {copy.modGovernanceVerifyLabel}
+                </span>
+                <select
+                  value={govVerifyLevel}
+                  onChange={(e) => setGovVerifyLevel(Number(e.target.value))}
+                  className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                >
+                  {copy.modGovernanceVerifyLevels.map((lvl, idx) => (
+                    <option key={idx} value={idx}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="block font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                  {copy.modGovernanceNotifyLabel}
+                </span>
+                <select
+                  value={govNotifyLevel}
+                  onChange={(e) => setGovNotifyLevel(Number(e.target.value))}
+                  className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                >
+                  <option value={0}>{copy.modGovernanceNotifyAll}</option>
+                  <option value={1}>{copy.modGovernanceNotifyMentions}</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="block font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                  {copy.modGovernanceFilterLabel}
+                </span>
+                <select
+                  value={govContentFilter}
+                  onChange={(e) => setGovContentFilter(Number(e.target.value))}
+                  className="min-h-[36px] w-full rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                >
+                  {copy.modGovernanceFilterLevels.map((lvl, idx) => (
+                    <option key={idx} value={idx}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex justify-end">
+              <PhysicalButton
+                type="submit"
+                disabled={busyAction !== null || !govName.trim()}
+                className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1.5 px-4 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+              >
+                <Shield className="relative z-10 h-3.5 w-3.5" />
+                <span className="relative z-10">{copy.modGovernanceSaveBtn}</span>
+              </PhysicalButton>
+            </div>
+          </form>
+
+          {/* Native Discord AutoMod Shield Studio */}
+          <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modAutoModHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modAutoModSubheading}
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateAutoMod(e)}
+              className="space-y-2.5 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800"
+            >
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAutoModMode('keyword')}
+                  className={`min-h-[34px] cursor-pointer px-3 py-1 font-mono text-[10px] uppercase ${
+                    autoModMode === 'keyword' ? 'btn-keycap-active' : 'btn-keycap'
+                  }`}
+                >
+                  {copy.modAutoModModeKeyword}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoModMode('mention_spam')}
+                  className={`min-h-[34px] cursor-pointer px-3 py-1 font-mono text-[10px] uppercase ${
+                    autoModMode === 'mention_spam' ? 'btn-keycap-active' : 'btn-keycap'
+                  }`}
+                >
+                  {copy.modAutoModModeMentionSpam}
+                </button>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={autoModName}
+                  onChange={(e) => setAutoModName(e.target.value)}
+                  placeholder={copy.modAutoModNamePlaceholder}
+                  className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                />
+                <select
+                  value={autoModTimeoutSeconds}
+                  onChange={(e) => setAutoModTimeoutSeconds(e.target.value)}
+                  className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                >
+                  <option value="0">{copy.modAutoModTimeoutNone}</option>
+                  <option value="60">{copy.modAutoModTimeoutLabel}: 60s</option>
+                  <option value="300">{copy.modAutoModTimeoutLabel}: 5m</option>
+                  <option value="600">{copy.modAutoModTimeoutLabel}: 10m</option>
+                  <option value="3600">{copy.modAutoModTimeoutLabel}: 1h</option>
+                </select>
+                <select
+                  value={autoModAlertChannelId}
+                  onChange={(e) => setAutoModAlertChannelId(e.target.value)}
+                  className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                >
+                  <option value="">{copy.modAutoModAlertChannelNone}</option>
+                  {overview?.textChannels.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      #{ch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {autoModMode === 'keyword' ? (
+                <textarea
+                  rows={2}
+                  maxLength={1200}
+                  value={autoModKeywords}
+                  onChange={(e) => setAutoModKeywords(e.target.value)}
+                  placeholder={copy.modAutoModKeywordsPlaceholder}
+                  className="w-full resize-y rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                />
+              ) : (
+                <label className="flex items-center gap-2 font-mono text-[10px] text-neutral-700 dark:text-neutral-300">
+                  <span>{copy.modAutoModMentionLimitLabel}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    dir="ltr"
+                    value={autoModMentionLimit}
+                    onChange={(e) => setAutoModMentionLimit(e.target.value)}
+                    className="min-h-[34px] w-20 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 font-mono text-xs text-neutral-950 tabular-nums focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  />
+                </label>
+              )}
+
+              <div className="flex justify-end">
+                <PhysicalButton
+                  type="submit"
+                  disabled={
+                    busyAction !== null ||
+                    !autoModName.trim() ||
+                    (autoModMode === 'keyword' && !autoModKeywords.trim())
+                  }
+                  className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1.5 px-3.5 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+                >
+                  <Plus className="relative z-10 h-3 w-3" />
+                  <span className="relative z-10">{copy.modAutoModCreateBtn}</span>
+                </PhysicalButton>
+              </div>
+            </form>
+
+            {overview && overview.autoModRules.length > 0 ? (
+              <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {overview.autoModRules.map((rule) => (
+                  <li
+                    key={rule.id}
+                    className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-medium text-neutral-950 dark:text-white">
+                        <span>{rule.name}</span>
+                        <span className="text-neutral-500 dark:text-neutral-400">
+                          {' · '}
+                          {rule.triggerType === 5
+                            ? copy.modAutoModModeMentionSpam
+                            : copy.modAutoModModeKeyword}
+                          {rule.mentionTotalLimit ? ` (${rule.mentionTotalLimit})` : ''}
+                          {rule.timeoutSeconds ? ` · ${rule.timeoutSeconds}s` : ''}
+                        </span>
+                      </p>
+                      {rule.keywordFilter.length > 0 && (
+                        <p className="truncate font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
+                          {rule.keywordFilter.slice(0, 8).join(', ')}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => handleToggleAutoMod(rule.id, rule.name, !rule.enabled)}
+                        className={`cursor-pointer px-2.5 py-1 font-mono text-[9.5px] whitespace-nowrap uppercase ${
+                          rule.enabled ? 'btn-keycap-active' : 'btn-keycap'
+                        }`}
+                      >
+                        {rule.enabled ? copy.modAutoModPauseBtn : copy.modAutoModEnableBtn}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => handleDeleteAutoMod(rule.id, rule.name)}
+                        className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] uppercase"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                {copy.modAutoModEmpty}
+              </p>
+            )}
+          </section>
+
+          {/* Custom Server Emojis Studio */}
+          <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modEmojiHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modEmojiSubheading}
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleUploadEmoji(e)}
+              className="grid gap-2.5 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800 sm:grid-cols-12"
+            >
+              <input
+                type="text"
+                maxLength={32}
+                dir="ltr"
+                value={emojiName}
+                onChange={(e) => setEmojiName(e.target.value)}
+                placeholder={copy.modEmojiNamePlaceholder}
+                className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-4"
+              />
+              <input
+                type="url"
+                maxLength={512}
+                dir="ltr"
+                value={emojiImageUrl}
+                onChange={(e) => setEmojiImageUrl(e.target.value)}
+                placeholder={copy.modEmojiUrlPlaceholder}
+                className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-6"
+              />
+              <button
+                type="submit"
+                disabled={busyAction !== null || !emojiName.trim() || !emojiImageUrl.trim()}
+                className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase sm:col-span-2"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{copy.modEmojiUploadBtn}</span>
+              </button>
+            </form>
+
+            {overview && overview.emojis.length > 0 ? (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {overview.emojis.map((em) => (
+                  <div
+                    key={em.id}
+                    className="flex items-center justify-between gap-2 rounded-[2px] border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img
+                        src={em.imageUrl}
+                        alt={em.name}
+                        loading="lazy"
+                        className="h-6 w-6 shrink-0 object-contain"
+                      />
+                      <span dir="ltr" className="truncate font-mono text-xs text-neutral-950 dark:text-white">
+                        :{em.name}:
+                      </span>
+                    </div>
+                    {confirmDeleteEmojiId === em.id ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => void handleDeleteEmoji(em.id, em.name)}
+                          className="btn-keycap-danger cursor-pointer px-2 py-1 font-mono text-[9.5px] uppercase"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteEmojiId(null)}
+                          className="btn-keycap cursor-pointer px-2 py-1 font-mono text-[9.5px] uppercase"
+                        >
+                          {copy.modCancelLabel}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => setConfirmDeleteEmojiId(em.id)}
+                        className="btn-keycap-danger shrink-0 cursor-pointer px-2 py-1 font-mono text-[9.5px] uppercase"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                {copy.modEmojiEmpty}
+              </p>
+            )}
+          </section>
+
+          {/* Channel Webhooks Studio */}
+          <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modWebhookHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modWebhookSubheading}
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateWebhook(e)}
+              className="grid gap-2.5 rounded-[2px] border border-neutral-200 p-3 dark:border-neutral-800 sm:grid-cols-12"
+            >
+              <select
+                value={webhookChannelId}
+                onChange={(e) => setWebhookChannelId(e.target.value)}
+                className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white sm:col-span-4"
+              >
+                {overview?.textChannels.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    #{ch.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                maxLength={80}
+                value={webhookName}
+                onChange={(e) => setWebhookName(e.target.value)}
+                placeholder={copy.modWebhookNamePlaceholder}
+                className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-5"
+              />
+              <button
+                type="submit"
+                disabled={busyAction !== null || !webhookChannelId || !webhookName.trim()}
+                className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase sm:col-span-3"
+              >
+                <Plus className="h-3 w-3" />
+                <span>{copy.modWebhookCreateBtn}</span>
+              </button>
+            </form>
+
+            {overview && overview.webhooks.length > 0 ? (
+              <ul className="divide-y divide-neutral-200 rounded-[2px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+                {overview.webhooks.map((wh) => (
+                  <li key={wh.id} className="space-y-2 px-3.5 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-mono text-xs font-medium text-neutral-950 dark:text-white">
+                          <span>{wh.name}</span>
+                          <span className="text-neutral-500 dark:text-neutral-400">
+                            {' · #'}
+                            {wh.channelName}
+                          </span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => handleDeleteWebhook(wh.id, wh.name)}
+                        className="btn-keycap-danger shrink-0 cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] uppercase"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={400}
+                        value={webhookTestText[wh.id] ?? ''}
+                        onChange={(e) =>
+                          setWebhookTestText((prev) => ({ ...prev, [wh.id]: e.target.value }))
+                        }
+                        placeholder={copy.modWebhookTestPlaceholder}
+                        className="min-h-[32px] min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => void handleTestWebhook(wh.id, wh.name)}
+                        className="btn-keycap min-h-[32px] cursor-pointer gap-1 px-3 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                      >
+                        <Send className="h-3 w-3" />
+                        <span>{copy.modWebhookTestBtn}</span>
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-[2px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                {copy.modWebhookEmpty}
+              </p>
+            )}
+          </section>
+
+          {/* Inactive Member Prune Preview & Cleanup */}
+          <section className="space-y-3 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+            <div>
+              <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+                <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{copy.modPruneHeading}</span>
+              </div>
+              <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+                {copy.modPruneSubheading}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {([7, 14, 30] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => {
+                      setPruneDays(d);
+                      setPrunePreviewCount(null);
+                      setConfirmPrune(false);
+                    }}
+                    className={`min-h-[34px] cursor-pointer px-3 py-1 font-mono text-[10px] tabular-nums uppercase ${
+                      pruneDays === d ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    {copy.modPruneDaysLabel(d)}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={loadingPrunePreview || busyAction !== null}
+                  onClick={() => void handlePreviewPrune()}
+                  className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                >
+                  <RefreshCw className={`h-3 w-3 ${loadingPrunePreview ? 'animate-spin' : ''}`} />
+                  <span>{copy.modPruneCheckBtn}</span>
+                </button>
+                {prunePreviewCount !== null && (
+                  <span className="border border-neutral-300 px-2.5 py-1 font-mono text-[10px] font-medium text-neutral-950 tabular-nums dark:border-neutral-700 dark:text-white">
+                    {copy.modPrunePreviewResult(prunePreviewCount, pruneDays)}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {confirmPrune ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleExecutePrune()}
+                      className="btn-keycap-danger min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+                    >
+                      <UserMinus className="h-3 w-3" />
+                      <span>{copy.modPruneConfirmBtn(prunePreviewCount)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmPrune(false)}
+                      className="btn-keycap min-h-[34px] cursor-pointer px-2.5 py-1.5 font-mono text-[10px] uppercase"
+                    >
+                      {copy.modCancelLabel}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      soundEngine.playTapDetent();
+                      setConfirmPrune(true);
+                    }}
+                    className="btn-keycap-danger min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+                  >
+                    <UserMinus className="h-3 w-3" />
+                    <span>{copy.modPruneExecuteBtn}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
           {/* Discord Channel Creator & Matrix (Slowmode, Lock, Topic, Delete) */}
           <section className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
             <div className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">

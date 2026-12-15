@@ -15,8 +15,10 @@ import {
   ArrowUpRight,
   Award,
   Bookmark,
+  Calendar,
   Check,
   ChevronDown,
+  Command,
   Copy,
   GitBranch,
   HelpCircle,
@@ -41,6 +43,7 @@ import { getCopy, type Language } from '../i18n';
 import type {
   ActivityStats,
   CustomRuleItem,
+  DiscordScheduledEventItem,
   ServerAnnouncement,
   SyndicateMember,
 } from '../types/roster';
@@ -59,7 +62,7 @@ import { RulesPanel } from './RulesPanel';
 import { TopActivePanel } from './TopActivePanel';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
-type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'rules' | 'mod';
+export type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'rules' | 'mod';
 type RosterSortMode = 'rank' | 'voice' | 'active';
 type RosterViewMode = 'list' | 'grid' | 'hierarchy';
 type PresenceFilterMode = 'all' | 'online' | 'voice';
@@ -73,6 +76,10 @@ interface ScrollArtifactProps {
   hasError?: boolean;
   isAdmin?: boolean;
   requestedModTick?: number;
+  requestedTab?: ScrollSectionTab | null;
+  requestedTabTick?: number;
+  drawRandomTick?: number;
+  toggleLoupeTick?: number;
   initialMemberId?: string | null;
   onClearInitialMember?: () => void;
   guildName?: string;
@@ -81,6 +88,7 @@ interface ScrollArtifactProps {
   members: SyndicateMember[];
   announcement?: ServerAnnouncement | null;
   customRules?: CustomRuleItem[] | null;
+  publicEvents?: DiscordScheduledEventItem[];
   activityStats?: ActivityStats | null;
   inviteMemberCount?: number | null;
   inviteOnlineCount?: number | null;
@@ -89,6 +97,7 @@ interface ScrollArtifactProps {
   onRefresh?: () => void;
   onOpenOwnerAuth?: () => void;
   onOpenGraphics?: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 function getInitials(name: string): string {
@@ -1308,6 +1317,10 @@ export function ScrollArtifact({
   hasError = false,
   isAdmin = false,
   requestedModTick = 0,
+  requestedTab = null,
+  requestedTabTick = 0,
+  drawRandomTick = 0,
+  toggleLoupeTick = 0,
   initialMemberId = null,
   onClearInitialMember,
   guildName = 'Mafia Family',
@@ -1316,6 +1329,7 @@ export function ScrollArtifact({
   members,
   announcement = null,
   customRules = null,
+  publicEvents = [],
   activityStats = null,
   inviteMemberCount,
   inviteOnlineCount,
@@ -1324,6 +1338,7 @@ export function ScrollArtifact({
   onRefresh,
   onOpenOwnerAuth,
   onOpenGraphics,
+  onOpenCommandPalette,
 }: ScrollArtifactProps) {
   const copy = getCopy(lang);
   const isRtl = lang === 'ar';
@@ -1567,6 +1582,31 @@ export function ScrollArtifact({
       setActiveTab('mod');
     }
   }, [requestedModTick, isAdmin]);
+
+  useEffect(() => {
+    if (requestedTabTick > 0 && requestedTab) {
+      if (requestedTab === 'mod' && !isAdmin) return;
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTabTick, requestedTab, isAdmin]);
+
+  useEffect(() => {
+    if (toggleLoupeTick > 0 && isOpen) {
+      setIsLoupeActive((prev) => !prev);
+    }
+  }, [toggleLoupeTick, isOpen]);
+
+  useEffect(() => {
+    if (drawRandomTick > 0 && isOpen) {
+      setActiveTab('roster');
+      const timer = window.setTimeout(() => {
+        triggerDrawMember();
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawRandomTick]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1982,6 +2022,12 @@ export function ScrollArtifact({
 
     const handleWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) < 0.5) return;
+      if (
+        (e.target instanceof Element && e.target.closest('[role="dialog"], [aria-modal="true"]')) ||
+        document.querySelector('[role="dialog"][aria-modal="true"]') !== null
+      ) {
+        return;
+      }
       e.preventDefault();
       soundEngine.unlock();
 
@@ -2034,8 +2080,9 @@ export function ScrollArtifact({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          '[data-scroll-pull-handle="true"], button, a, input, textarea, [role="button"], [role="tab"]',
+          '[role="dialog"], [aria-modal="true"], [data-scroll-pull-handle="true"], button, a, input, textarea, [role="button"], [role="tab"]',
         ) ||
+        document.querySelector('[role="dialog"][aria-modal="true"]') !== null ||
         dragOriginY.current !== null
       ) {
         touchState = null;
@@ -4164,6 +4211,21 @@ export function ScrollArtifact({
                     <ZoomIn className="h-3 w-3" aria-hidden="true" />
                     <span>{isLoupeActive ? copy.loupeActiveLabel : copy.loupeLabel}</span>
                   </button>
+                  {onOpenCommandPalette && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic(5);
+                        soundEngine.playPaletteOpen();
+                        onOpenCommandPalette();
+                      }}
+                      title={copy.commandPaletteBtnLabel}
+                      className="btn-keycap min-h-[32px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                    >
+                      <Command className="h-3 w-3" aria-hidden="true" />
+                      <span>{copy.commandPaletteBtnLabel}</span>
+                    </button>
+                  )}
                   <div
                     role="group"
                     aria-label={copy.readingScaleLabel}
@@ -4224,6 +4286,98 @@ export function ScrollArtifact({
                         <RotateCcw className="h-3 w-3" />
                         <span>{copy.resetSizeLabel}</span>
                       </button>
+                    )}
+                  </div>
+                )}
+
+                {((activityStats?.activeInVoiceNow ?? 0) > 0 || publicEvents.length > 0) && (
+                  <div className="mt-5 w-full max-w-2xl border-y border-neutral-200/90 py-2.5 text-start dark:border-neutral-800/90">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {(activityStats?.activeInVoiceNow ?? 0) > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(5);
+                            soundEngine.playTapDetent();
+                            setActiveTab('roster');
+                            setPresenceFilter('voice');
+                            setSelectedRole('ALL');
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.12em] text-neutral-950 uppercase underline-offset-4 hover:underline dark:text-white"
+                        >
+                          <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span className="tabular-nums">
+                            {copy.liveVoiceBannerLabel(activityStats?.activeInVoiceNow ?? 0)}
+                          </span>
+                          <span className="text-neutral-500 dark:text-neutral-400">
+                            · {copy.liveVoiceViewMembersBtn}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+                          <Calendar className="h-3 w-3" aria-hidden="true" />
+                          <span>{copy.publicEventsHeading}</span>
+                        </span>
+                      )}
+
+                      {publicEvents.length > 0 && (activityStats?.activeInVoiceNow ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
+                          <Calendar className="h-3 w-3" aria-hidden="true" />
+                          <span>{copy.publicEventsHeading}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {publicEvents.length > 0 && (
+                      <div className="mt-2 divide-y divide-neutral-200/70 dark:divide-neutral-800/70">
+                        {publicEvents.slice(0, 3).map((ev) => {
+                          const startMs = Date.parse(ev.scheduledStartTime);
+                          const diffMins = Math.max(0, Math.round((startMs - Date.now()) / 60_000));
+                          const countdown =
+                            ev.status === 2 || diffMins <= 0
+                              ? copy.publicEventsLiveNow
+                              : diffMins >= 60
+                                ? copy.publicEventsInHours(
+                                    Math.floor(diffMins / 60),
+                                    diffMins % 60,
+                                  )
+                                : copy.publicEventsInMins(diffMins);
+                          return (
+                            <div
+                              key={ev.id}
+                              className="flex flex-wrap items-baseline justify-between gap-2 py-1.5 text-xs"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <span
+                                  dir="auto"
+                                  className="font-display text-sm font-semibold text-neutral-950 dark:text-white"
+                                >
+                                  {ev.name}
+                                </span>
+                                {ev.location && (
+                                  <span className="ms-2 font-mono text-[10px] text-neutral-500 dark:text-neutral-400">
+                                    · {ev.location}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2 font-mono text-[10px] text-neutral-600 tabular-nums uppercase dark:text-neutral-400">
+                                <span
+                                  className={
+                                    ev.status === 2
+                                      ? 'font-semibold text-neutral-950 dark:text-white'
+                                      : ''
+                                  }
+                                >
+                                  {countdown}
+                                </span>
+                                {typeof ev.userCount === 'number' && ev.userCount > 0 && (
+                                  <span>· {copy.publicEventsInterested(ev.userCount)}</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
                 )}

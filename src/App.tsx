@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Moon, Shield, ShieldCheck, SlidersHorizontal, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Moon, Search, Shield, ShieldCheck, SlidersHorizontal, Sun, Volume2, VolumeX } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { GraphicsProvider, useGraphics } from './context/GraphicsContext';
 import { ArchivalAtmosphere } from './components/ArchivalAtmosphere';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
+import { DeskBrassDie } from './components/DeskBrassDie';
+import { DeskChronometer } from './components/DeskChronometer';
 import { DeskCompass } from './components/DeskCompass';
 import { DeskServiceBell } from './components/DeskServiceBell';
 import { DeskSyndicateCoin } from './components/DeskSyndicateCoin';
+import { DeskWaxStamp } from './components/DeskWaxStamp';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
 import { OwnerAuthModal } from './components/OwnerAuthModal';
 import { PhysicalButton, triggerHaptic } from './components/PhysicalControl';
-import { ScrollArtifact } from './components/ScrollArtifact';
+import { ScrollArtifact, type ScrollSectionTab } from './components/ScrollArtifact';
 import { ServerChronometer } from './components/ServerChronometer';
 import { getCopy, type Language, type ThemeMode } from './i18n';
 import type { AuthStatusPayload, RosterPayload } from './types/roster';
@@ -66,7 +70,14 @@ function AppContent() {
   const [authStatus, setAuthStatus] = useState<AuthStatusPayload>(DEFAULT_AUTH_STATUS);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isGraphicsModalOpen, setIsGraphicsModalOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [requestedModTick, setRequestedModTick] = useState(0);
+  const [requestedTabState, setRequestedTabState] = useState<{
+    tab: ScrollSectionTab;
+    tick: number;
+  }>({ tab: 'roster', tick: 0 });
+  const [drawRandomTick, setDrawRandomTick] = useState(0);
+  const [toggleLoupeTick, setToggleLoupeTick] = useState(0);
   const [deepLinkMemberId, setDeepLinkMemberId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const param = new URLSearchParams(window.location.search).get('member')?.trim() ?? '';
@@ -227,6 +238,18 @@ function AppContent() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => {
+          const next = !prev;
+          triggerHaptic(6);
+          if (next) soundEngine.playPaletteOpen();
+          else soundEngine.playDrawerShift(false);
+          return next;
+        });
+        return;
+      }
+
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
@@ -358,6 +381,23 @@ function AppContent() {
             ) : (
               <Volume2 className="relative z-10 h-3.5 w-3.5" />
             )}
+          </PhysicalButton>
+
+          <PhysicalButton
+            magneticStrength={1.6}
+            tiltStrength={8}
+            hapticMs={6}
+            soundMode="none"
+            onClick={() => {
+              triggerHaptic(6);
+              soundEngine.playPaletteOpen();
+              setIsCommandPaletteOpen(true);
+            }}
+            aria-label={copy.commandPaletteBtnLabel}
+            title={copy.commandPaletteBtnLabel}
+            className="btn-keycap h-10 w-10 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+          >
+            <Search className="relative z-10 h-3.5 w-3.5" />
           </PhysicalButton>
 
           <PhysicalButton
@@ -504,6 +544,10 @@ function AppContent() {
             hasError={hasError}
             isAdmin={authStatus.isAdmin}
             requestedModTick={requestedModTick}
+            requestedTab={requestedTabState.tab}
+            requestedTabTick={requestedTabState.tick}
+            drawRandomTick={drawRandomTick}
+            toggleLoupeTick={toggleLoupeTick}
             initialMemberId={deepLinkMemberId}
             onClearInitialMember={() => setDeepLinkMemberId(null)}
             guildName={roster.guildName}
@@ -512,6 +556,7 @@ function AppContent() {
             members={roster.members}
             announcement={roster.announcement ?? null}
             customRules={roster.customRules ?? null}
+            publicEvents={roster.publicEvents ?? []}
             activityStats={roster.activityStats}
             inviteMemberCount={roster.inviteMemberCount}
             inviteOnlineCount={roster.inviteOnlineCount}
@@ -528,10 +573,14 @@ function AppContent() {
               soundEngine.playDrawerShift(true);
               setIsGraphicsModalOpen(true);
             }}
+            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           />
           {deskInstruments.compass && <DeskCompass lang={lang} isScrollOpen={isOpen} />}
           {deskInstruments.bell && <DeskServiceBell lang={lang} isScrollOpen={isOpen} />}
           {deskInstruments.coin && <DeskSyndicateCoin lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.chronometer && <DeskChronometer lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.die && <DeskBrassDie lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.stamp && <DeskWaxStamp lang={lang} isScrollOpen={isOpen} />}
         </main>
 
         <OwnerAuthModal
@@ -552,6 +601,48 @@ function AppContent() {
           open={isGraphicsModalOpen}
           lang={lang}
           onClose={() => setIsGraphicsModalOpen(false)}
+        />
+        <CommandPaletteModal
+          open={isCommandPaletteOpen}
+          lang={lang}
+          theme={theme}
+          soundMuted={isMuted}
+          members={roster.members}
+          isAdmin={authStatus.isAdmin}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          onJumpToMember={(member) => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            setDeepLinkMemberId(member.id);
+          }}
+          onSwitchTab={(tab) => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            const mappedTab: ScrollSectionTab =
+              tab === 'activity' ? 'active' : tab === 'moderation' ? 'mod' : tab;
+            setRequestedTabState((prev) => ({ tab: mappedTab, tick: prev.tick + 1 }));
+          }}
+          onDrawRandom={() => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            setDrawRandomTick((n) => n + 1);
+          }}
+          onToggleTheme={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
+          onToggleSound={handleToggleSound}
+          onOpenSettings={() => setIsGraphicsModalOpen(true)}
+          onToggleLoupe={() => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            setToggleLoupeTick((n) => n + 1);
+          }}
         />
       </div>
     </MotionConfig>

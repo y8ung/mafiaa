@@ -26,12 +26,18 @@ export interface DeskInstrumentsSettings {
   compass: boolean;
   bell: boolean;
   coin: boolean;
+  chronometer: boolean;
+  die: boolean;
+  stamp: boolean;
 }
 
 export const DEFAULT_DESK_INSTRUMENTS: DeskInstrumentsSettings = {
   compass: false,
   bell: false,
   coin: false,
+  chronometer: false,
+  die: false,
+  stamp: false,
 };
 
 interface GraphicsContextValue {
@@ -163,6 +169,9 @@ function readStoredDeskInstruments(): DeskInstrumentsSettings {
       compass: parsed.compass === true,
       bell: parsed.bell === true,
       coin: parsed.coin === true,
+      chronometer: parsed.chronometer === true,
+      die: parsed.die === true,
+      stamp: parsed.stamp === true,
     };
   } catch {
   }
@@ -228,7 +237,14 @@ export function GraphicsProvider({ children }: { children: ReactNode }) {
   );
 
   const setAllDeskInstruments = useCallback((enabled: boolean) => {
-    setDeskInstrumentsState({ compass: enabled, bell: enabled, coin: enabled });
+    setDeskInstrumentsState({
+      compass: enabled,
+      bell: enabled,
+      coin: enabled,
+      chronometer: enabled,
+      die: enabled,
+      stamp: enabled,
+    });
   }, []);
 
   const value = useMemo<GraphicsContextValue>(

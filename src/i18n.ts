@@ -591,6 +591,142 @@ interface CopyBundle {
   modBatchRoleAddBtn: string;
   modBatchRoleRemoveBtn: string;
   modCopyMentionBtn: string;
+  // Chronometer, Ambience, Command Palette, Public Events & Auto-Responders
+  deskInstrumentChronometerName: string;
+  deskInstrumentChronometerDesc: string;
+  deskChronometerLabel: string;
+  deskChronometerHint: string;
+  deskChronometerStartLabel: string;
+  deskChronometerPauseLabel: string;
+  deskChronometerResetLabel: string;
+  ambientSoundHeading: string;
+  ambientSoundSubheading: string;
+  ambientSoundOff: string;
+  ambientSoundVinyl: string;
+  ambientSoundRain: string;
+  commandPaletteBtnLabel: string;
+  commandPaletteTitle: string;
+  commandPalettePlaceholder: string;
+  commandPaletteActionsHeading: string;
+  commandPaletteMembersHeading: string;
+  commandPaletteEmpty: string;
+  commandPaletteHint: string;
+  publicEventsHeading: string;
+  publicEventsLiveNow: string;
+  publicEventsInHours: (hours: number, mins: number) => string;
+  publicEventsInMins: (mins: number) => string;
+  publicEventsInterested: (count: number) => string;
+  liveVoiceBannerLabel: (count: number) => string;
+  liveVoiceViewMembersBtn: string;
+  modResponderHeading: string;
+  modResponderSubheading: string;
+  modResponderTriggerPlaceholder: string;
+  modResponderReplyPlaceholder: string;
+  modResponderModeStarts: string;
+  modResponderModeExact: string;
+  modResponderModeContains: string;
+  modResponderAllChannels: string;
+  modResponderEmbedToggle: string;
+  modResponderEmbedTitlePlaceholder: string;
+  modResponderReactionPlaceholder: string;
+  modResponderCooldownLabel: string;
+  modResponderAddBtn: string;
+  modResponderScanNowBtn: string;
+  modResponderEmpty: string;
+  modResponderHitsLabel: (count: number) => string;
+  modAuditFilterResponder: string;
+  // Die, Wax Stamp, Hearth Ambience, Foley Preview, Reaction Roles & Sticky Notice
+  deskInstrumentDieName: string;
+  deskInstrumentDieDesc: string;
+  deskDieLabel: string;
+  deskDieHint: string;
+  deskDieResult: (value: number, numeral: string) => string;
+  deskInstrumentStampName: string;
+  deskInstrumentStampDesc: string;
+  deskStampLabel: string;
+  deskStampHint: string;
+  deskStampCycleInkLabel: string;
+  deskStampSealWords: [string, string, string];
+  ambientSoundHearth: string;
+  soundTestFoleyBtn: string;
+  modReactionRolesHeading: string;
+  modReactionRolesSubheading: string;
+  modReactionRoleTitlePlaceholder: string;
+  modReactionRoleDescPlaceholder: string;
+  modReactionRoleEmojiPlaceholder: string;
+  modReactionRoleLabelPlaceholder: string;
+  modReactionRoleAddRowBtn: string;
+  modReactionRoleSyncRemovalsLabel: string;
+  modReactionRolePublishBtn: string;
+  modReactionRoleSyncNowBtn: string;
+  modReactionRoleEmpty: string;
+  modReactionRoleGrantedLabel: (count: number) => string;
+  modStickyHeading: string;
+  modStickySubheading: string;
+  modStickyTitlePlaceholder: string;
+  modStickyContentPlaceholder: string;
+  modStickyBetweenLabel: string;
+  modStickyPublishBtn: string;
+  modStickyRefreshNowBtn: string;
+  modStickyEmpty: string;
+  modStickyRepostsLabel: (count: number) => string;
+  modTempRoleHeading: string;
+  modTempRoleRolePlaceholder: string;
+  modTempRoleAssignBtn: string;
+  modTempRoleRevokeBtn: string;
+  modTempRoleExpiresPrefix: string;
+  modTempRoleEmpty: string;
+  modRaidLockdownHeading: string;
+  modRaidLockdownSubheading: string;
+  modRaidLockdownStatusLabel: (locked: number, total: number) => string;
+  modRaidLockAllBtn: string;
+  modRaidLockConfirmBtn: string;
+  modRaidUnlockAllBtn: string;
+  modGovernanceHeading: string;
+  modGovernanceSubheading: string;
+  modGovernanceNameLabel: string;
+  modGovernanceVerifyLabel: string;
+  modGovernanceVerifyLevels: [string, string, string, string, string];
+  modGovernanceNotifyLabel: string;
+  modGovernanceNotifyAll: string;
+  modGovernanceNotifyMentions: string;
+  modGovernanceFilterLabel: string;
+  modGovernanceFilterLevels: [string, string, string];
+  modGovernanceSaveBtn: string;
+  modAutoModHeading: string;
+  modAutoModSubheading: string;
+  modAutoModModeKeyword: string;
+  modAutoModModeMentionSpam: string;
+  modAutoModNamePlaceholder: string;
+  modAutoModKeywordsPlaceholder: string;
+  modAutoModMentionLimitLabel: string;
+  modAutoModTimeoutLabel: string;
+  modAutoModTimeoutNone: string;
+  modAutoModAlertChannelNone: string;
+  modAutoModCreateBtn: string;
+  modAutoModPauseBtn: string;
+  modAutoModEnableBtn: string;
+  modAutoModEmpty: string;
+  modEmojiHeading: string;
+  modEmojiSubheading: string;
+  modEmojiNamePlaceholder: string;
+  modEmojiUrlPlaceholder: string;
+  modEmojiUploadBtn: string;
+  modEmojiEmpty: string;
+  modWebhookHeading: string;
+  modWebhookSubheading: string;
+  modWebhookNamePlaceholder: string;
+  modWebhookCreateBtn: string;
+  modWebhookTestPlaceholder: string;
+  modWebhookTestBtn: string;
+  modWebhookEmpty: string;
+  modPruneHeading: string;
+  modPruneSubheading: string;
+  modPruneDaysLabel: (days: number) => string;
+  modPruneCheckBtn: string;
+  modPrunePreviewResult: (count: number, days: number) => string;
+  modPruneExecuteBtn: string;
+  modPruneConfirmBtn: (count: number | null) => string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -1259,6 +1395,150 @@ const COPY: Record<Language, CopyBundle> = {
     modBatchRoleAddBtn: 'Assign Role',
     modBatchRoleRemoveBtn: 'Remove Role',
     modCopyMentionBtn: 'Copy Mention',
+    deskInstrumentChronometerName: 'Pocket Chronometer',
+    deskInstrumentChronometerDesc: 'Mechanical stopwatch with balance-wheel escapement tick-tock.',
+    deskChronometerLabel: 'Archival pocket chronometer',
+    deskChronometerHint: 'Tap crown to start or pause · Tap side pin to reset · Drag across desk',
+    deskChronometerStartLabel: 'Start',
+    deskChronometerPauseLabel: 'Pause',
+    deskChronometerResetLabel: 'Reset',
+    ambientSoundHeading: 'Study Desk Ambience',
+    ambientSoundSubheading: 'Optional continuous room atmosphere (off by default).',
+    ambientSoundOff: 'Off',
+    ambientSoundVinyl: 'Vinyl Crackle',
+    ambientSoundRain: 'Night Rain',
+    commandPaletteBtnLabel: 'Search · ⌘K',
+    commandPaletteTitle: 'Archival Command & Member Finder',
+    commandPalettePlaceholder: 'Search members, ranks, actions, or switch chapters…',
+    commandPaletteActionsHeading: 'Desk Actions & Chapters',
+    commandPaletteMembersHeading: 'Sworn Roster Matches',
+    commandPaletteEmpty: 'No matching members or desk actions.',
+    commandPaletteHint: 'Use ↑↓ arrows and Enter to jump · Esc to close',
+    publicEventsHeading: 'Upcoming Gatherings',
+    publicEventsLiveNow: 'Live Now',
+    publicEventsInHours: (hours, mins) => (hours >= 24 ? `In ${Math.floor(hours / 24)}d` : `In ${hours}h ${mins}m`),
+    publicEventsInMins: (mins) => (mins <= 1 ? 'Starting' : `In ${mins}m`),
+    publicEventsInterested: (count) => `${count} RSVP`,
+    liveVoiceBannerLabel: (count) => `${count} Active in Voice`,
+    liveVoiceViewMembersBtn: 'Filter VC',
+    modResponderHeading: 'Bot Auto-Responder & !Commands',
+    modResponderSubheading:
+      'Automatically reply to keyword triggers or !commands in Discord channels. Supports {user}, {name}, {channel}, and {server}.',
+    modResponderTriggerPlaceholder: 'Trigger word or !command (e.g. !rules)…',
+    modResponderReplyPlaceholder: 'Automated reply sent by the bot…',
+    modResponderModeStarts: 'Starts with',
+    modResponderModeExact: 'Exact match',
+    modResponderModeContains: 'Contains',
+    modResponderAllChannels: 'All Top Text Channels',
+    modResponderEmbedToggle: 'Send reply as framed embed',
+    modResponderEmbedTitlePlaceholder: 'Embed title (optional)…',
+    modResponderReactionPlaceholder: 'Emoji react (e.g. ✅)…',
+    modResponderCooldownLabel: 'Cooldown (sec)',
+    modResponderAddBtn: 'Add Trigger Rule',
+    modResponderScanNowBtn: 'Scan Channels Now',
+    modResponderEmpty: 'No bot auto-responder rules configured yet.',
+    modResponderHitsLabel: (count) => `${count} hits`,
+    modAuditFilterResponder: 'Auto-Bot',
+    deskInstrumentDieName: 'Ivory Syndicate Die',
+    deskInstrumentDieDesc: 'Weighted 6-sided bone & brass die with parabolic tumble roll.',
+    deskDieLabel: 'Weighted Ivory Die',
+    deskDieHint: 'Tap to roll · Drag or fling across desk · Double-click or R to reset',
+    deskDieResult: (value, numeral) => `Rolled ${numeral} (${value})`,
+    deskInstrumentStampName: 'Brass Wax Stamp',
+    deskInstrumentStampDesc: 'Ebony & brass seal stamp that presses fading wax crests onto the desk.',
+    deskStampLabel: 'Brass Wax Seal Stamp',
+    deskStampHint: 'Tap to press seal onto desk · Corner pin cycles wax color · Drag anywhere',
+    deskStampCycleInkLabel: 'Cycle wax seal color',
+    deskStampSealWords: ['SEALED', 'SWORN', 'VERIFIED'],
+    ambientSoundHearth: 'Hearth',
+    soundTestFoleyBtn: 'Test Foley',
+    modReactionRolesHeading: 'Bot Reaction Roles Studio',
+    modReactionRolesSubheading:
+      'Publish an interactive embed with up to 6 emoji reactions that automatically grant server roles.',
+    modReactionRoleTitlePlaceholder: 'Panel title (e.g. Claim Your Interests)…',
+    modReactionRoleDescPlaceholder: 'Optional instructions shown above role reactions…',
+    modReactionRoleEmojiPlaceholder: 'Emoji',
+    modReactionRoleLabelPlaceholder: 'Display label…',
+    modReactionRoleAddRowBtn: 'Add Role Option',
+    modReactionRoleSyncRemovalsLabel: 'Also remove role when reaction is removed',
+    modReactionRolePublishBtn: 'Publish Reaction Panel',
+    modReactionRoleSyncNowBtn: 'Sync Roles Now',
+    modReactionRoleEmpty: 'No reaction role panels published yet.',
+    modReactionRoleGrantedLabel: (count) => `${count} granted`,
+    modStickyHeading: 'Sticky Channel Notice Bot',
+    modStickySubheading:
+      'Keep a notice pinned at the bottom of a busy channel by auto-reposting after newer messages.',
+    modStickyTitlePlaceholder: 'Sticky notice heading…',
+    modStickyContentPlaceholder: 'Notice text kept at the bottom of the channel…',
+    modStickyBetweenLabel: 'Repost after msgs',
+    modStickyPublishBtn: 'Pin Sticky Notice',
+    modStickyRefreshNowBtn: 'Check & Repost',
+    modStickyEmpty: 'No sticky channel notices active.',
+    modStickyRepostsLabel: (count) => `${count} reposts`,
+    modTempRoleHeading: 'Timed Temporary Role',
+    modTempRoleRolePlaceholder: 'Select role…',
+    modTempRoleAssignBtn: 'Grant',
+    modTempRoleRevokeBtn: 'Revoke Early',
+    modTempRoleExpiresPrefix: 'Expires',
+    modTempRoleEmpty: 'No active temporary roles.',
+    modRaidLockdownHeading: 'Emergency Raid Lockdown',
+    modRaidLockdownSubheading:
+      'Immediately lock or restore @everyone message permissions across all public Discord text channels.',
+    modRaidLockdownStatusLabel: (locked, total) => `${locked} / ${total} channels locked`,
+    modRaidLockAllBtn: 'Lock All Channels',
+    modRaidLockConfirmBtn: 'Confirm Raid Lockdown',
+    modRaidUnlockAllBtn: 'Restore All Channels',
+    modGovernanceHeading: 'Server Governance & Security',
+    modGovernanceSubheading:
+      'Update server identity, verification gate, default notification ping policy, and explicit content screening.',
+    modGovernanceNameLabel: 'Server Name',
+    modGovernanceVerifyLabel: 'Verification Level',
+    modGovernanceVerifyLevels: ['None', 'Low (Email)', 'Medium (5m)', 'High (10m)', 'Highest (Phone)'],
+    modGovernanceNotifyLabel: 'Default Notifications',
+    modGovernanceNotifyAll: 'All Messages',
+    modGovernanceNotifyMentions: 'Only @Mentions',
+    modGovernanceFilterLabel: 'Explicit Content Filter',
+    modGovernanceFilterLevels: ['Disabled', 'No-Role Members', 'All Members'],
+    modGovernanceSaveBtn: 'Save Governance',
+    modAutoModHeading: 'Native Discord AutoMod Shield',
+    modAutoModSubheading:
+      'Create, pause, or remove native Discord AutoMod filters with optional alert logging and auto-timeout.',
+    modAutoModModeKeyword: 'Keyword Blocklist',
+    modAutoModModeMentionSpam: 'Mention Spam Shield',
+    modAutoModNamePlaceholder: 'Rule name (e.g. Anti-Scam Links)…',
+    modAutoModKeywordsPlaceholder: 'Blocked words or phrases separated by commas or new lines…',
+    modAutoModMentionLimitLabel: 'Max mentions/msg',
+    modAutoModTimeoutLabel: 'Auto-timeout',
+    modAutoModTimeoutNone: 'Block message only',
+    modAutoModAlertChannelNone: 'No alert channel',
+    modAutoModCreateBtn: 'Deploy AutoMod Rule',
+    modAutoModPauseBtn: 'Pause',
+    modAutoModEnableBtn: 'Enable',
+    modAutoModEmpty: 'No Discord AutoMod rules configured.',
+    modEmojiHeading: 'Custom Server Emojis Studio',
+    modEmojiSubheading:
+      'Inspect custom guild emojis or upload PNG, JPG, GIF, or WebP artwork from a public HTTPS image link (up to 256 KB).',
+    modEmojiNamePlaceholder: 'Emoji_name',
+    modEmojiUrlPlaceholder: 'https://… public image URL',
+    modEmojiUploadBtn: 'Upload Emoji',
+    modEmojiEmpty: 'No custom server emojis found.',
+    modWebhookHeading: 'Channel Webhooks Studio',
+    modWebhookSubheading:
+      'Provision incoming webhooks in text channels and send server-verified test dispatches without exposing webhook secrets.',
+    modWebhookNamePlaceholder: 'Webhook name…',
+    modWebhookCreateBtn: 'Create Webhook',
+    modWebhookTestPlaceholder: 'Test dispatch text…',
+    modWebhookTestBtn: 'Send Test',
+    modWebhookEmpty: 'No channel webhooks active.',
+    modPruneHeading: 'Inactive Member Prune Preview',
+    modPruneSubheading:
+      'Run a live non-destructive headcount of roleless inactive members before confirming a Discord cleanup.',
+    modPruneDaysLabel: (days) => `${days} Days`,
+    modPruneCheckBtn: 'Preview Count',
+    modPrunePreviewResult: (count, days) => `${count} inactive (${days}d+ no roles)`,
+    modPruneExecuteBtn: 'Prune Inactive',
+    modPruneConfirmBtn: (count) =>
+      count !== null ? `Confirm Prune (${count})` : 'Confirm Prune Now',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -1923,6 +2203,150 @@ const COPY: Record<Language, CopyBundle> = {
     modBatchRoleAddBtn: 'منح الرتبة',
     modBatchRoleRemoveBtn: 'سحب الرتبة',
     modCopyMentionBtn: 'نسخ المنشن',
+    deskInstrumentChronometerName: 'ساعة التوقيت الكلاسيكية',
+    deskInstrumentChronometerDesc: 'مؤقت ميكانيكي بعقرب ثوانٍ وصوت تكتكة توازن واقعي.',
+    deskChronometerLabel: 'ساعة التوقيت الأرشيفية',
+    deskChronometerHint: 'اضغط التاج للبدء أو الإيقاف · الزر الجانبي للتصفير · اسحبها فوق المكتب',
+    deskChronometerStartLabel: 'تشغيل',
+    deskChronometerPauseLabel: 'إيقاف',
+    deskChronometerResetLabel: 'تصفير',
+    ambientSoundHeading: 'أجواء المكتب الهادئة',
+    ambientSoundSubheading: 'صوت محيطي اختياري مستمر (متوقف افتراضياً).',
+    ambientSoundOff: 'متوقف',
+    ambientSoundVinyl: 'خشخشة فينيل',
+    ambientSoundRain: 'مطر ليلي',
+    commandPaletteBtnLabel: 'بحث سريع · ⌘K',
+    commandPaletteTitle: 'لوحة الأوامر والبحث السريع',
+    commandPalettePlaceholder: 'ابحث عن عضو أو رتبة أو انتقل بين الأقسام والإعدادات…',
+    commandPaletteActionsHeading: 'الأوامر والأقسام',
+    commandPaletteMembersHeading: 'نتائج الأعضاء',
+    commandPaletteEmpty: 'لا توجد نتائج أو أوامر مطابقة.',
+    commandPaletteHint: 'استخدم الأسهم ↑↓ و Enter للتنفيذ · Esc للإغلاق',
+    publicEventsHeading: 'الفعاليات القادمة',
+    publicEventsLiveNow: 'مباشر الآن',
+    publicEventsInHours: (hours, mins) => (hours >= 24 ? `بعد ${Math.floor(hours / 24)} ي` : `بعد ${hours} س و ${mins} د`),
+    publicEventsInMins: (mins) => (mins <= 1 ? 'يبدأ الآن' : `بعد ${mins} د`),
+    publicEventsInterested: (count) => `${count} مهتم`,
+    liveVoiceBannerLabel: (count) => `${count} في الرومات الصوتية`,
+    liveVoiceViewMembersBtn: 'عرض المتصلين',
+    modResponderHeading: 'الرد التلقائي وأوامر البوت (!Commands)',
+    modResponderSubheading:
+      'يرد البوت تلقائياً على الكلمات المفتاحية أو الأوامر مثل !rules داخل ديسكورد. يدعم {user} و {name} و {channel} و {server}.',
+    modResponderTriggerPlaceholder: 'الأمر أو الكلمة المفتاحية (مثال: !rules)…',
+    modResponderReplyPlaceholder: 'نص الرد التلقائي الذي يرسله البوت…',
+    modResponderModeStarts: 'يبدأ بـ',
+    modResponderModeExact: 'تطابق تام',
+    modResponderModeContains: 'يحتوي على',
+    modResponderAllChannels: 'جميع القنوات النصية الرئيسية',
+    modResponderEmbedToggle: 'إرسال الرد داخل إيمبد منسّق',
+    modResponderEmbedTitlePlaceholder: 'عنوان الإيمبد (اختياري)…',
+    modResponderReactionPlaceholder: 'إيموجي تفاعل (مثال: ✅)…',
+    modResponderCooldownLabel: 'فترة الانتظار (ثانية)',
+    modResponderAddBtn: 'إضافة قاعدة رد',
+    modResponderScanNowBtn: 'فحص القنوات الآن',
+    modResponderEmpty: 'لم يتم إضافة قواعد رد تلقائي للبوت بعد.',
+    modResponderHitsLabel: (count) => `${count} استجابة`,
+    modAuditFilterResponder: 'الرد التلقائي',
+    deskInstrumentDieName: 'نرد العاج والنحاس',
+    deskInstrumentDieDesc: 'نرد سداسي ثقيل يرمي بحركة قوسية وصوت ارتطام على الخشب.',
+    deskDieLabel: 'نرد النقابة الثقيل',
+    deskDieHint: 'اضغط للرمي · اسحب أو اقذف على المكتب · نقرتان أو R للإرجاع',
+    deskDieResult: (value, numeral) => `النتيجة ${numeral} (${value})`,
+    deskInstrumentStampName: 'ختم الشمع النحاسي',
+    deskInstrumentStampDesc: 'ختم خشبي بنحاس يطبع أختام شمعية مؤقتة تذوب على سطح المكتب.',
+    deskStampLabel: 'ختم الشمع الرسمي',
+    deskStampHint: 'اضغط لطباعة ختم على المكتب · الزر الجانبي يغيّر لون الشمع · اسحب بحرية',
+    deskStampCycleInkLabel: 'تغيير لون الشمع',
+    deskStampSealWords: ['مُعتمد', 'مُوثّق', 'رسمي'],
+    ambientSoundHearth: 'مدفأة دافئة',
+    soundTestFoleyBtn: 'اختبار الصوت',
+    modReactionRolesHeading: 'أدوار التفاعل التلقائية (Reaction Roles)',
+    modReactionRolesSubheading:
+      'انشر لوحة تفاعلية تحتوي حتى 6 إيموجيات تمنح الأعضاء رتبهم في ديسكورد تلقائياً عند التفاعل.',
+    modReactionRoleTitlePlaceholder: 'عنوان اللوحة (مثال: اختر رتبك)…',
+    modReactionRoleDescPlaceholder: 'وصف اختياري يظهر أعلى قائمة الرتب…',
+    modReactionRoleEmojiPlaceholder: 'إيموجي',
+    modReactionRoleLabelPlaceholder: 'وصف الرتبة…',
+    modReactionRoleAddRowBtn: 'إضافة خيار رتبة',
+    modReactionRoleSyncRemovalsLabel: 'سحب الرتبة أيضاً عند إزالة التفاعل',
+    modReactionRolePublishBtn: 'نشر لوحة التفاعل',
+    modReactionRoleSyncNowBtn: 'مزامنة الرتب الآن',
+    modReactionRoleEmpty: 'لم يتم نشر لوحات رتب تفاعلية بعد.',
+    modReactionRoleGrantedLabel: (count) => `${count} منحة`,
+    modStickyHeading: 'الرسالة المثبتة المتجددة (Sticky)',
+    modStickySubheading:
+      'يحافظ البوت على إعلان دائم في أسفل القناة ويعيد نشره تلقائياً عند تراكم الرسائل الجديدة.',
+    modStickyTitlePlaceholder: 'عنوان التنبيه المثبت…',
+    modStickyContentPlaceholder: 'نص التنبيه الذي يبقى في أسفل القناة…',
+    modStickyBetweenLabel: 'إعادة النشر بعد',
+    modStickyPublishBtn: 'تثبيت الإعلان',
+    modStickyRefreshNowBtn: 'فحص وتحديث',
+    modStickyEmpty: 'لا توجد إعلانات متجددة مفعّلة في القنوات.',
+    modStickyRepostsLabel: (count) => `${count} تجديد`,
+    modTempRoleHeading: 'رتبة مؤقتة بمؤقت سحب تلقائي',
+    modTempRoleRolePlaceholder: 'اختر الرتبة…',
+    modTempRoleAssignBtn: 'منح مؤقت',
+    modTempRoleRevokeBtn: 'سحب مبكر',
+    modTempRoleExpiresPrefix: 'تنتهي',
+    modTempRoleEmpty: 'لا توجد رتب مؤقتة نشطة حالياً.',
+    modRaidLockdownHeading: 'إغلاق الطوارئ الشامل (Raid Lockdown)',
+    modRaidLockdownSubheading:
+      'قفل أو إعادة فتح صلاحية الإرسال للجميع (@everyone) في كافة القنوات النصية بضغطة واحدة.',
+    modRaidLockdownStatusLabel: (locked, total) => `${locked} / ${total} قناة مغلقة`,
+    modRaidLockAllBtn: 'قفل جميع القنوات',
+    modRaidLockConfirmBtn: 'تأكيد إغلاق الطوارئ',
+    modRaidUnlockAllBtn: 'فتح جميع القنوات',
+    modGovernanceHeading: 'حوكمة وأمان السيرفر',
+    modGovernanceSubheading:
+      'تعديل اسم السيرفر ومستوى التحقق وإشعارات الأعضاء وفلتر المحتوى الصريح مباشرة في ديسكورد.',
+    modGovernanceNameLabel: 'اسم السيرفر',
+    modGovernanceVerifyLabel: 'مستوى التحقق',
+    modGovernanceVerifyLevels: ['بدون', 'منخفض (بريد)', 'متوسط (5 دقائق)', 'مرتفع (10 دقائق)', 'أعلى مستوى (هاتف)'],
+    modGovernanceNotifyLabel: 'الإشعارات الافتراضية',
+    modGovernanceNotifyAll: 'كل الرسائل',
+    modGovernanceNotifyMentions: 'المنشن فقط (@Mentions)',
+    modGovernanceFilterLabel: 'فلتر المحتوى الصريح',
+    modGovernanceFilterLevels: ['معطّل', 'أعضاء بلا رتب', 'جميع الأعضاء'],
+    modGovernanceSaveBtn: 'حفظ إعدادات السيرفر',
+    modAutoModHeading: 'درع الحماية التلقائي (AutoMod)',
+    modAutoModSubheading:
+      'إنشاء أو إيقاف أو حذف قواعد ديسكورد التلقائية لمنع الكلمات المحظورة أو سبام المنشن مع تنبيه أو تايم أوت تلقائي.',
+    modAutoModModeKeyword: 'قائمة كلمات محظورة',
+    modAutoModModeMentionSpam: 'حماية سبام المنشن',
+    modAutoModNamePlaceholder: 'اسم القاعدة (مثال: منع الروابط المشبوهة)…',
+    modAutoModKeywordsPlaceholder: 'الكلمات أو العبارات المحظورة مفصولة بفاصلة أو سطر جديد…',
+    modAutoModMentionLimitLabel: 'حد المنشن بالرسالة',
+    modAutoModTimeoutLabel: 'عقوبة التايم أوت',
+    modAutoModTimeoutNone: 'منع الرسالة فقط',
+    modAutoModAlertChannelNone: 'بدون قناة تنبيهات',
+    modAutoModCreateBtn: 'تفعيل قاعدة الحماية',
+    modAutoModPauseBtn: 'إيقاف مؤقت',
+    modAutoModEnableBtn: 'تفعيل',
+    modAutoModEmpty: 'لا توجد قواعد AutoMod مضافة في السيرفر.',
+    modEmojiHeading: 'استوديو إيموجيات السيرفر',
+    modEmojiSubheading:
+      'استعراض إيموجيات السيرفر المخصصة أو رفع إيموجي جديد عبر رابط صورة HTTPS عام (PNG/JPG/GIF/WebP حتى 256 KB).',
+    modEmojiNamePlaceholder: 'اسم_الإيموجي',
+    modEmojiUrlPlaceholder: 'https://… رابط الصورة العام',
+    modEmojiUploadBtn: 'رفع الإيموجي',
+    modEmojiEmpty: 'لا توجد إيموجيات مخصصة في السيرفر.',
+    modWebhookHeading: 'استوديو الويب هوك (Webhooks)',
+    modWebhookSubheading:
+      'إنشاء ويب هوك للقنوات وإرسال رسالة اختبار عبر الخادم دون كشف مفاتيح السرية في المتصفح.',
+    modWebhookNamePlaceholder: 'اسم الويب هوك…',
+    modWebhookCreateBtn: 'إنشاء Webhook',
+    modWebhookTestPlaceholder: 'رسالة اختبار الإرسال…',
+    modWebhookTestBtn: 'إرسال اختبار',
+    modWebhookEmpty: 'لا توجد روابط Webhook نشطة في القنوات.',
+    modPruneHeading: 'تصفية الأعضاء الخاملين (Prune)',
+    modPruneSubheading:
+      'معاينة عدد الأعضاء الخاملين الذين لا يحملون رتباً قبل تنفيذ التصفية النهائية من ديسكورد.',
+    modPruneDaysLabel: (days) => `${days} يوم`,
+    modPruneCheckBtn: 'فحص العدد أولاً',
+    modPrunePreviewResult: (count, days) => `${count} عضو خامل (${days}+ يوم بلا رتب)`,
+    modPruneExecuteBtn: 'تصفية الخاملين',
+    modPruneConfirmBtn: (count) =>
+      count !== null ? `تأكيد طرد (${count}) عضو` : 'تأكيد تنفيذ التصفية',
   },
 };
 

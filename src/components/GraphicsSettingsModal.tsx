@@ -1,7 +1,22 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Bell, Check, Coins, Compass, Cpu, Laptop, Monitor, Smartphone, Volume2, X } from 'lucide-react';
+import {
+  Bell,
+  Check,
+  Clock3,
+  Coins,
+  Compass,
+  Cpu,
+  Dices,
+  Laptop,
+  Monitor,
+  Radio,
+  Smartphone,
+  Stamp,
+  Volume2,
+  X,
+} from 'lucide-react';
 import {
   useGraphics,
   type DeskInstrumentsSettings,
@@ -9,7 +24,7 @@ import {
   type GraphicsTier,
 } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
-import { soundEngine, type SoundVolumeLevel } from '../utils/soundEngine';
+import { soundEngine, type AmbientSoundMode, type SoundVolumeLevel } from '../utils/soundEngine';
 import { triggerHaptic } from './PhysicalControl';
 
 interface GraphicsSettingsModalProps {
@@ -22,6 +37,7 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
   const copy = getCopy(lang);
   const prefersReducedMotion = useReducedMotion();
   const [volumeLevel, setVolumeLevel] = useState<SoundVolumeLevel>(() => soundEngine.getVolumeLevel());
+  const [ambientMode, setAmbientMode] = useState<AmbientSoundMode>(() => soundEngine.getAmbientMode());
   const {
     preference,
     setPreference,
@@ -33,6 +49,10 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
 
   useEffect(() => {
     if (!open) return;
+    const html = document.documentElement;
+    const body = document.body;
+    html.classList.add('overflow-hidden');
+    body.classList.add('overflow-hidden');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -41,7 +61,11 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    return () => {
+      html.classList.remove('overflow-hidden');
+      body.classList.remove('overflow-hidden');
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
   }, [open, onClose]);
 
   if (typeof document === 'undefined') return null;
@@ -138,7 +162,8 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
             soundEngine.playDrawerShift(false);
             onClose();
           }}
-          className={`fixed inset-0 z-[80] flex items-center justify-center bg-black/65 p-3 sm:p-6 ${
+          onWheel={(e) => e.stopPropagation()}
+          className={`fixed inset-0 z-[80] flex items-center justify-center overflow-hidden overscroll-contain bg-black/65 p-3 sm:p-6 ${
             features.blurAndDeepShadows ? 'backdrop-blur-xs' : ''
           }`}
           role="dialog"
@@ -153,7 +178,8 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
               skipMotion ? { duration: 0.1 } : { type: 'spring', stiffness: 360, damping: 28 }
             }
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
+            onWheel={(e) => e.stopPropagation()}
+            className="relative max-h-[88vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
           >
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
               <div>
@@ -240,7 +266,12 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                     type="button"
                     onClick={() => {
                       const allEnabled =
-                        deskInstruments.compass && deskInstruments.bell && deskInstruments.coin;
+                        deskInstruments.compass &&
+                        deskInstruments.bell &&
+                        deskInstruments.coin &&
+                        deskInstruments.chronometer &&
+                        deskInstruments.die &&
+                        deskInstruments.stamp;
                       const next = !allEnabled;
                       triggerHaptic(6);
                       soundEngine.playToggleSwitch(next);
@@ -248,7 +279,12 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                     }}
                     className="shrink-0 cursor-pointer font-mono text-[10.5px] text-neutral-700 underline decoration-neutral-400 underline-offset-4 transition-colors hover:text-neutral-950 dark:text-neutral-300 dark:decoration-neutral-600 dark:hover:text-white"
                   >
-                    {deskInstruments.compass && deskInstruments.bell && deskInstruments.coin
+                    {deskInstruments.compass &&
+                    deskInstruments.bell &&
+                    deskInstruments.coin &&
+                    deskInstruments.chronometer &&
+                    deskInstruments.die &&
+                    deskInstruments.stamp
                       ? copy.deskInstrumentsDisableAll
                       : copy.deskInstrumentsEnableAll}
                   </button>
@@ -274,6 +310,24 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                         title: copy.deskInstrumentCoinName,
                         desc: copy.deskInstrumentCoinDesc,
                         icon: Coins,
+                      },
+                      {
+                        key: 'chronometer',
+                        title: copy.deskInstrumentChronometerName,
+                        desc: copy.deskInstrumentChronometerDesc,
+                        icon: Clock3,
+                      },
+                      {
+                        key: 'die',
+                        title: copy.deskInstrumentDieName,
+                        desc: copy.deskInstrumentDieDesc,
+                        icon: Dices,
+                      },
+                      {
+                        key: 'stamp',
+                        title: copy.deskInstrumentStampName,
+                        desc: copy.deskInstrumentStampDesc,
+                        icon: Stamp,
                       },
                     ] as Array<{
                       key: keyof DeskInstrumentsSettings;
@@ -372,15 +426,80 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                       </p>
                     </div>
                   </div>
-                  <div role="radiogroup" aria-label={copy.soundVolumeHeading} className="dock-tray shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.unlock();
+                        triggerHaptic(7);
+                        soundEngine.playFoleyAudition();
+                      }}
+                      className="btn-keycap h-8 cursor-pointer px-2.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+                    >
+                      {copy.soundTestFoleyBtn}
+                    </button>
+                    <div role="radiogroup" aria-label={copy.soundVolumeHeading} className="dock-tray shrink-0">
+                      {(
+                        [
+                          { id: 'quiet', label: copy.soundVolumeQuiet },
+                          { id: 'standard', label: copy.soundVolumeStandard },
+                          { id: 'rich', label: copy.soundVolumeRich },
+                        ] as const
+                      ).map((opt) => {
+                        const active = volumeLevel === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => {
+                              setVolumeLevel(opt.id);
+                              soundEngine.setVolumeLevel(opt.id);
+                              soundEngine.unlock();
+                              triggerHaptic(6);
+                              soundEngine.playBrassDetent(opt.id === 'quiet' ? 0 : opt.id === 'standard' ? 1 : 2);
+                            }}
+                            className={`dock-key h-7 cursor-pointer px-2.5 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap ${
+                              active
+                                ? 'dock-key-pill-active text-[#faf9f5] dark:text-neutral-950'
+                                : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Optional Study Desk Ambience Loop (Off by Default) */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200/70 pt-4 dark:border-neutral-800/70">
+                  <div className="flex items-start gap-2.5">
+                    <Radio
+                      className="mt-0.5 h-4 w-4 shrink-0 text-neutral-700 dark:text-neutral-300"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <h3 className="font-mono text-[10.5px] tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400">
+                        {copy.ambientSoundHeading}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-neutral-600 dark:text-neutral-400">
+                        {copy.ambientSoundSubheading}
+                      </p>
+                    </div>
+                  </div>
+                  <div role="radiogroup" aria-label={copy.ambientSoundHeading} className="dock-tray shrink-0">
                     {(
                       [
-                        { id: 'quiet', label: copy.soundVolumeQuiet },
-                        { id: 'standard', label: copy.soundVolumeStandard },
-                        { id: 'rich', label: copy.soundVolumeRich },
+                        { id: 'off', label: copy.ambientSoundOff },
+                        { id: 'vinyl', label: copy.ambientSoundVinyl },
+                        { id: 'rain', label: copy.ambientSoundRain },
+                        { id: 'hearth', label: copy.ambientSoundHearth },
                       ] as const
                     ).map((opt) => {
-                      const active = volumeLevel === opt.id;
+                      const active = ambientMode === opt.id;
                       return (
                         <button
                           key={opt.id}
@@ -388,11 +507,11 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                           role="radio"
                           aria-checked={active}
                           onClick={() => {
-                            setVolumeLevel(opt.id);
-                            soundEngine.setVolumeLevel(opt.id);
+                            setAmbientMode(opt.id);
                             soundEngine.unlock();
+                            soundEngine.setAmbientMode(opt.id);
                             triggerHaptic(6);
-                            soundEngine.playBrassDetent(opt.id === 'quiet' ? 0 : opt.id === 'standard' ? 1 : 2);
+                            soundEngine.playToggleSwitch(opt.id !== 'off');
                           }}
                           className={`dock-key h-7 cursor-pointer px-2.5 font-mono text-[10px] font-medium tracking-wider uppercase whitespace-nowrap ${
                             active

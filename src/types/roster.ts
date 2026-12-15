@@ -92,6 +92,7 @@ export interface RosterPayload {
   announcement?: ServerAnnouncement | null;
   customRules?: CustomRuleItem[] | null;
   activityStats?: ActivityStats | null;
+  publicEvents?: DiscordScheduledEventItem[];
   members: SyndicateMember[];
 }
 
@@ -268,6 +269,67 @@ export interface BotWelcomeConfig {
   updatedBy: string | null;
 }
 
+export type BotAutoResponderMatchMode = 'exact' | 'startsWith' | 'contains';
+
+export interface BotAutoResponderRule {
+  id: string;
+  trigger: string;
+  matchMode: BotAutoResponderMatchMode;
+  channelId: string | null;
+  channelName: string | null;
+  replyText: string;
+  replyAsEmbed: boolean;
+  embedTitle: string;
+  colorHex: string;
+  reactionEmoji: string | null;
+  cooldownSeconds: number;
+  enabled: boolean;
+  hitCount: number;
+  lastTriggeredAt: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface BotReactionRoleMapping {
+  emoji: string;
+  roleId: string;
+  roleName: string;
+  label: string;
+}
+
+export interface BotReactionRolePanel {
+  id: string;
+  channelId: string;
+  channelName: string;
+  messageId: string;
+  title: string;
+  description: string;
+  colorHex: string;
+  syncRemovals: boolean;
+  enabled: boolean;
+  mappings: BotReactionRoleMapping[];
+  lastSyncedAt: string | null;
+  grantedCount: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface BotStickyMessageRule {
+  id: string;
+  channelId: string;
+  channelName: string;
+  title: string;
+  content: string;
+  colorHex: string;
+  minMessagesBetween: number;
+  lastMessageId: string | null;
+  enabled: boolean;
+  repostCount: number;
+  lastRepostedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface DiscordInviteItem {
   code: string;
   url: string;
@@ -302,6 +364,50 @@ export interface DiscordNativeAuditItem {
   createdAt: string | null;
 }
 
+export interface DiscordEmojiItem {
+  id: string;
+  name: string;
+  animated: boolean;
+  imageUrl: string;
+}
+
+export interface DiscordAutoModRuleItem {
+  id: string;
+  name: string;
+  enabled: boolean;
+  triggerType: number;
+  keywordFilter: string[];
+  mentionTotalLimit: number | null;
+  timeoutSeconds: number | null;
+  alertChannelId: string | null;
+}
+
+export interface DiscordWebhookItem {
+  id: string;
+  name: string;
+  channelId: string;
+  channelName: string;
+  avatarUrl: string | null;
+}
+
+export interface TempRoleAssignment {
+  id: string;
+  userId: string;
+  displayName: string;
+  roleId: string;
+  roleName: string;
+  assignedBy: string;
+  assignedAt: string;
+  expiresAt: string;
+}
+
+export interface GuildGovernanceInfo {
+  name: string;
+  verificationLevel: number;
+  defaultMessageNotifications: number;
+  explicitContentFilter: number;
+}
+
 export type ModAuditAction =
   | 'mute'
   | 'unmute'
@@ -317,6 +423,7 @@ export type ModAuditAction =
   | 'nick_change'
   | 'role_add'
   | 'role_remove'
+  | 'temp_role'
   | 'warning_add'
   | 'warning_remove'
   | 'batch_action'
@@ -330,6 +437,7 @@ export type ModAuditAction =
   | 'sync_pull'
   | 'channel_slowmode'
   | 'channel_lock'
+  | 'raid_lockdown'
   | 'channel_topic'
   | 'channel_purge'
   | 'channel_create'
@@ -341,6 +449,11 @@ export type ModAuditAction =
   | 'invite_revoke'
   | 'event_create'
   | 'event_delete'
+  | 'guild_update'
+  | 'automod_rule'
+  | 'emoji_manage'
+  | 'webhook_manage'
+  | 'prune_members'
   | 'rules_update'
   | 'staff_note_add'
   | 'staff_note_remove'
@@ -354,6 +467,9 @@ export type ModAuditAction =
   | 'thread_create'
   | 'bot_nick'
   | 'bot_welcome_config'
+  | 'bot_responder'
+  | 'bot_reaction_role'
+  | 'bot_sticky'
   | 'message_edit'
   | 'message_delete'
   | 'message_pin';
@@ -374,6 +490,7 @@ export interface ModOverviewPayload {
   botNickname: string | null;
   guildId: string | null;
   ownerId: string | null;
+  guildGovernance: GuildGovernanceInfo | null;
   memberModStates: Record<string, MemberModState>;
   roles: DiscordGuildRole[];
   voiceChannels: DiscordVoiceChannel[];
@@ -390,6 +507,13 @@ export interface ModOverviewPayload {
   botTemplates: BotEmbedTemplate[];
   scheduledDispatches: ScheduledDispatchEntry[];
   welcomeConfig: BotWelcomeConfig;
+  autoResponders: BotAutoResponderRule[];
+  reactionRolePanels: BotReactionRolePanel[];
+  stickyMessages: BotStickyMessageRule[];
   invites: DiscordInviteItem[];
   scheduledEvents: DiscordScheduledEventItem[];
+  emojis: DiscordEmojiItem[];
+  autoModRules: DiscordAutoModRuleItem[];
+  webhooks: DiscordWebhookItem[];
+  tempRoles: TempRoleAssignment[];
 }

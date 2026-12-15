@@ -20,10 +20,14 @@ import {
 } from './server/oauthHelpers.ts';
 import {
   addBlacklistEntry,
+  addBotAutoResponder,
   addBotDispatch,
   addBotTemplate,
+  addOrReplaceStickyMessage,
+  addReactionRolePanel,
   addScheduledDispatch,
   addStaffNote,
+  addTempRoleAssignment,
   addWarningEntry,
   appendModAuditEntry,
   checkPasscodeRateLimit,
@@ -34,28 +38,42 @@ import {
   completeScheduledDispatchRun,
   discordAddMessageReaction,
   discordBanMember,
+  discordCreateAutoModRule,
   discordCreateChannelInvite,
+  discordCreateChannelWebhook,
   discordCreateGuildChannel,
+  discordCreateGuildEmoji,
   discordCreateGuildRole,
   discordCreateMessageThread,
   discordCreateScheduledEvent,
+  discordDeleteAutoModRule,
   discordDeleteChannel,
   discordDeleteChannelMessage,
+  discordDeleteGuildEmoji,
   discordDeleteGuildRole,
+  discordDeleteGuildWebhook,
   discordDeleteInvite,
   discordDeleteScheduledEvent,
   discordEditChannelMessage,
+  discordExecuteGuildPrune,
+  discordExecuteGuildWebhookTest,
+  discordFetchAutoModRules,
   discordFetchBotNickname,
   discordFetchChannelMessages,
   discordFetchGuildBans,
+  discordFetchGuildEmojis,
+  discordFetchGuildGovernance,
   discordFetchGuildInvites,
   discordFetchGuildRoles,
   discordFetchGuildTextChannels,
   discordFetchGuildVoiceChannels,
+  discordFetchGuildWebhooks,
   discordFetchNativeAuditLogs,
+  discordFetchReactionUsers,
   discordFetchScheduledEvents,
   discordKickMember,
   discordPatchMember,
+  discordPreviewGuildPrune,
   discordPurgeChannelMessages,
   discordSendChannelMessage,
   discordSendDirectMessage,
@@ -65,38 +83,57 @@ import {
   discordSetChannelTopic,
   discordSetMemberRole,
   discordSetMessagePin,
+  discordToggleAutoModRule,
   discordUnbanMember,
+  discordUpdateGuildGovernance,
   discordUpdateGuildRole,
   getBlacklistEntries,
+  getBotAutoResponders,
   getBotDispatches,
   getBotTemplates,
+  getCachedPublicEvents,
   getCustomRules,
   getDiscordBotConfig,
   getGuildOwnerId,
   getModAuditLog,
   getPasscodeAuthCapabilities,
+  getReactionRolePanels,
+  getReactionRolePanelsInternal,
   getScheduledDispatches,
   getServerAnnouncement,
   getStaffNotes,
+  getStickyMessages,
+  getTempRoles,
   getWarningEntries,
   getWelcomeConfig,
   isUserBlacklisted,
   isValidDiscordSnowflake,
   loadModerationStores,
+  recordBotAutoResponderHit,
   recordPasscodeFailure,
   removeBlacklistEntry,
+  removeBotAutoResponder,
   removeBotDispatch,
   removeBotTemplate,
+  removeReactionRolePanel,
   removeScheduledDispatch,
   removeStaffNote,
+  removeStickyMessage,
+  removeTempRoleAssignment,
   removeWarningEntry,
   sanitizeSafeHttpUrl,
   setCustomRules,
   setServerAnnouncement,
   setWelcomeConfig,
+  toggleBotAutoResponder,
+  toggleReactionRolePanel,
+  toggleStickyMessage,
   updateBotDispatch,
+  updateReactionRolePanelSync,
+  updateStickyMessagePosted,
   verifyDiscordUserAdmin,
   verifyPasscode,
+  type BotAutoResponderMatchMode,
   type BotEmbedDraftStored,
   type DiscordEmbedPayload,
   type ScheduledDispatchEntry,
@@ -1649,26 +1686,425 @@ async function executeScheduledDispatch(item: ScheduledDispatchEntry, actorOverr
   await completeScheduledDispatchRun(item.id);
 }
 
-function startScheduledDispatchLoop(): void {
-  const tick = async () => {
-    if (schedulerRunning || !getDiscordBotConfig()) return;
-    schedulerRunning = true;
-    try {
-      const nowMs = Date.now();
-      const due = getScheduledDispatches().filter((s) => {
-        const ms = Date.parse(s.nextRunAt);
-        return Number.isFinite(ms) && ms <= nowMs;
-      });
-      for (const job of due) {
-        try {
-          await executeScheduledDispatch(job);
-        } catch {
-          // Leave in queue or advance? Advance recurring so failing doesn't infinite-spam
-          await completeScheduledDispatchRun(job.id);
+let responderScanRunning = false;
+const processedResponderMessageIds = new Set<string>();
+const ruleCooldownUntilMap = new Map<string, number>();
+
+async function scanAndExecuteAutoResponders(actorOverride?: string): Promise<{
+  scannedChannels: number;
+  triggeredCount: number;
+}> {
+  if (responderScanRunning || !getDiscordBotConfig()) {
+    return { scannedChannels: 0, triggeredCount: 0 };
+  }
+  const activeRules = getBotAutoResponders().filter((r) => r.enabled);
+  if (activeRules.length === 0) {
+    return { scannedChannels: 0, triggeredCount: 0 };
+  }
+  responderScanRunning = true;
+  let scannedChannels = 0;
+  let triggeredCount = 0;
+  try {
+    const allChannels = await discordFetchGuildTextChannels();
+    const channelMap = new Map(allChannels.map((c) => [c.id, c.name]));
+    const hasGlobalRule = activeRules.some((r) => !r.channelId);
+    const targetIds = new Set<string>();
+    if (hasGlobalRule) {
+      for (const ch of allChannels.slice(0, 6)) {
+        targetIds.add(ch.id);
+      }
+    }
+    for (const r of activeRules) {
+      if (r.channelId && isValidDiscordSnowflake(r.channelId)) {
+        targetIds.add(r.channelId);
+      }
+    }
+
+    const roster = await readRoster();
+    const guildName = roster.guildName || 'Discord';
+    const nowMs = Date.now();
+    const maxMessageAgeMs = 10 * 60_000;
+
+    for (const channelId of Array.from(targetIds).slice(0, 8)) {
+      const channelName = channelMap.get(channelId) || channelId;
+      let messages: Awaited<ReturnType<typeof discordFetchChannelMessages>> = [];
+      try {
+        messages = await discordFetchChannelMessages(channelId, 8);
+        scannedChannels += 1;
+      } catch {
+        continue;
+      }
+
+      const matchingRules = activeRules.filter((r) => !r.channelId || r.channelId === channelId);
+      // Scan oldest-to-newest so responses appear in order
+      const sortedMsgs = [...messages].sort(
+        (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp),
+      );
+
+      for (const msg of sortedMsgs) {
+        if (msg.isBot) continue;
+        const msgMs = Date.parse(msg.timestamp);
+        if (!Number.isFinite(msgMs) || nowMs - msgMs > maxMessageAgeMs) continue;
+        const contentLower = msg.content.trim().toLowerCase();
+        if (!contentLower) continue;
+
+        for (const rule of matchingRules) {
+          const ruleCreatedMs = Date.parse(rule.createdAt);
+          if (Number.isFinite(ruleCreatedMs) && msgMs < ruleCreatedMs - 5_000) {
+            continue;
+          }
+          const dedupKey = `${msg.id}:${rule.id}`;
+          if (processedResponderMessageIds.has(dedupKey)) continue;
+
+          const triggerLower = rule.trigger.trim().toLowerCase();
+          if (!triggerLower) continue;
+
+          let matched = false;
+          if (rule.matchMode === 'exact') {
+            matched = contentLower === triggerLower;
+          } else if (rule.matchMode === 'startsWith') {
+            matched =
+              contentLower === triggerLower ||
+              contentLower.startsWith(`${triggerLower} `) ||
+              contentLower.startsWith(`${triggerLower}\n`);
+          } else {
+            matched = contentLower.includes(triggerLower);
+          }
+          if (!matched) continue;
+
+          const cooldownUntil = ruleCooldownUntilMap.get(rule.id) ?? 0;
+          const lastHitMs = rule.lastTriggeredAt ? Date.parse(rule.lastTriggeredAt) : 0;
+          const minNextMs = Math.max(
+            cooldownUntil,
+            Number.isFinite(lastHitMs) ? lastHitMs + rule.cooldownSeconds * 1000 : 0,
+          );
+          if (nowMs < minNextMs) {
+            processedResponderMessageIds.add(dedupKey);
+            continue;
+          }
+
+          processedResponderMessageIds.add(dedupKey);
+          if (processedResponderMessageIds.size > 500) {
+            const firstKey = processedResponderMessageIds.values().next().value;
+            if (typeof firstKey === 'string') processedResponderMessageIds.delete(firstKey);
+          }
+
+          const renderedReply = rule.replyText
+            .replace(/\{user\}/g, `<@${msg.authorId}>`)
+            .replace(/\{name\}/g, msg.authorName)
+            .replace(/\{channel\}/g, `#${channelName}`)
+            .replace(/\{server\}/g, guildName);
+          const renderedTitle = rule.embedTitle
+            .replace(/\{user\}/g, msg.authorName)
+            .replace(/\{name\}/g, msg.authorName)
+            .replace(/\{channel\}/g, `#${channelName}`)
+            .replace(/\{server\}/g, guildName);
+
+          try {
+            const colorNum = /^#[0-9a-fA-F]{6}$/.test(rule.colorHex)
+              ? Number.parseInt(rule.colorHex.slice(1), 16)
+              : 0xb45309;
+            await discordSendChannelMessage(channelId, {
+              content: rule.replyAsEmbed ? undefined : renderedReply,
+              embed: rule.replyAsEmbed
+                ? {
+                    title: renderedTitle || rule.trigger,
+                    description: renderedReply,
+                    color: colorNum,
+                    footerText: `${guildName} · Auto-Responder`,
+                    timestamp: true,
+                  }
+                : null,
+            });
+            if (rule.reactionEmoji) {
+              try {
+                await discordAddMessageReaction(channelId, msg.id, rule.reactionEmoji);
+              } catch {
+                // Non-fatal reaction failure
+              }
+            }
+            ruleCooldownUntilMap.set(rule.id, Date.now() + rule.cooldownSeconds * 1000);
+            await recordBotAutoResponderHit(rule.id);
+            await appendModAuditEntry({
+              action: 'bot_responder',
+              targetId: channelId,
+              targetName: `#${channelName}`,
+              actorName: actorOverride || 'Auto-Responder',
+              reason: `Trigger: ${rule.trigger}`,
+              detail: `Replied to ${msg.authorName}`,
+            });
+            triggeredCount += 1;
+          } catch {
+            // Non-fatal send error
+          }
         }
       }
-    } finally {
-      schedulerRunning = false;
+    }
+  } finally {
+    responderScanRunning = false;
+  }
+  return { scannedChannels, triggeredCount };
+}
+
+let reactionSyncRunning = false;
+
+async function syncReactionRolePanels(actorOverride?: string): Promise<{
+  panelsSynced: number;
+  rolesGranted: number;
+  rolesRemoved: number;
+}> {
+  if (reactionSyncRunning || !getDiscordBotConfig()) {
+    return { panelsSynced: 0, rolesGranted: 0, rolesRemoved: 0 };
+  }
+  const activePanels = getReactionRolePanelsInternal().filter((p) => p.enabled);
+  if (activePanels.length === 0) {
+    return { panelsSynced: 0, rolesGranted: 0, rolesRemoved: 0 };
+  }
+  reactionSyncRunning = true;
+  let panelsSynced = 0;
+  let rolesGranted = 0;
+  let rolesRemoved = 0;
+
+  try {
+    for (const panel of activePanels.slice(0, 8)) {
+      const prevSyncedMap = panel.lastSyncedUserIds ?? {};
+      const nextSyncedMap: Record<string, string[]> = {};
+      let panelGrantedDelta = 0;
+      let panelMissing = false;
+
+      for (const map of panel.mappings.slice(0, 6)) {
+        try {
+          const { userIds, notFound } = await discordFetchReactionUsers(
+            panel.channelId,
+            panel.messageId,
+            map.emoji,
+          );
+          if (notFound) {
+            panelMissing = true;
+            break;
+          }
+          const prevSet = new Set(prevSyncedMap[map.emoji] ?? []);
+          const currentSet = new Set(userIds);
+          nextSyncedMap[map.emoji] = userIds;
+
+          for (const uid of userIds) {
+            if (!prevSet.has(uid)) {
+              try {
+                await discordSetMemberRole(
+                  uid,
+                  map.roleId,
+                  true,
+                  `Reaction role ${map.emoji} -> ${map.roleName}`,
+                );
+                rolesGranted += 1;
+                panelGrantedDelta += 1;
+              } catch {
+                // Non-fatal single user grant failure
+              }
+            }
+          }
+
+          if (panel.syncRemovals) {
+            for (const prevUid of prevSet) {
+              if (!currentSet.has(prevUid)) {
+                try {
+                  await discordSetMemberRole(
+                    prevUid,
+                    map.roleId,
+                    false,
+                    `Un-reacted ${map.emoji} -> ${map.roleName}`,
+                  );
+                  rolesRemoved += 1;
+                } catch {
+                  // Non-fatal single user role remove failure
+                }
+              }
+            }
+          }
+        } catch {
+          nextSyncedMap[map.emoji] = prevSyncedMap[map.emoji] ?? [];
+        }
+      }
+
+      if (!panelMissing) {
+        await updateReactionRolePanelSync(panel.id, nextSyncedMap, panelGrantedDelta);
+        panelsSynced += 1;
+        if (panelGrantedDelta > 0) {
+          await appendModAuditEntry({
+            action: 'bot_reaction_role',
+            targetId: panel.channelId,
+            targetName: `#${panel.channelName}`,
+            actorName: actorOverride || 'Reaction Roles',
+            reason: panel.title,
+            detail: `Granted ${panelGrantedDelta} reaction role assignment(s)`,
+          });
+        }
+      }
+    }
+  } finally {
+    reactionSyncRunning = false;
+  }
+
+  return { panelsSynced, rolesGranted, rolesRemoved };
+}
+
+let stickyScanRunning = false;
+
+async function postStickyEmbedMessage(
+  channelId: string,
+  guildName: string,
+  rule: { title: string; content: string; colorHex: string },
+): Promise<string> {
+  const colorNum = /^#[0-9a-fA-F]{6}$/.test(rule.colorHex)
+    ? Number.parseInt(rule.colorHex.slice(1), 16)
+    : 0xb45309;
+  const sent = await discordSendChannelMessage(channelId, {
+    embed: {
+      title: rule.title || 'Pinned Channel Notice',
+      description: rule.content,
+      color: colorNum,
+      footerText: `${guildName} · Sticky Notice`,
+      timestamp: true,
+    },
+  });
+  return sent.id;
+}
+
+async function scanAndRefreshStickyMessages(options?: {
+  forceId?: string;
+  actorOverride?: string;
+}): Promise<{ repostedCount: number }> {
+  if (stickyScanRunning || !getDiscordBotConfig()) {
+    return { repostedCount: 0 };
+  }
+  const rules = getStickyMessages().filter((s) =>
+    options?.forceId ? s.id === options.forceId : s.enabled,
+  );
+  if (rules.length === 0) {
+    return { repostedCount: 0 };
+  }
+  stickyScanRunning = true;
+  let repostedCount = 0;
+
+  try {
+    const roster = await readRoster();
+    const guildName = roster.guildName || 'Discord';
+
+    for (const rule of rules.slice(0, 6)) {
+      let shouldRepost = Boolean(options?.forceId) || !rule.lastMessageId;
+
+      if (!shouldRepost && rule.lastMessageId) {
+        try {
+          const recent = await discordFetchChannelMessages(rule.channelId, 25);
+          // Recent messages are ordered newest -> oldest
+          const stickyIdx = recent.findIndex((m) => m.id === rule.lastMessageId);
+          if (stickyIdx === -1) {
+            // Sticky is older than the last 25 messages -> push back to bottom
+            shouldRepost = recent.filter((m) => !m.isBot).length > 0 || recent.length >= 25;
+          } else {
+            const newerHumanCount = recent.slice(0, stickyIdx).filter((m) => !m.isBot).length;
+            shouldRepost = newerHumanCount >= Math.max(2, rule.minMessagesBetween);
+          }
+        } catch {
+          shouldRepost = false;
+        }
+      }
+
+      if (!shouldRepost) continue;
+
+      if (rule.lastMessageId) {
+        try {
+          await discordDeleteChannelMessage(
+            rule.channelId,
+            rule.lastMessageId,
+            'Refreshing channel sticky notice',
+          );
+        } catch {
+          // Message may already be deleted manually
+        }
+      }
+
+      try {
+        const newId = await postStickyEmbedMessage(rule.channelId, guildName, rule);
+        await updateStickyMessagePosted(rule.id, newId);
+        repostedCount += 1;
+        if (options?.forceId) {
+          await appendModAuditEntry({
+            action: 'bot_sticky',
+            targetId: rule.channelId,
+            targetName: `#${rule.channelName}`,
+            actorName: options.actorOverride || 'Sticky Bot',
+            reason: rule.title,
+            detail: 'Refreshed sticky channel notice',
+          });
+        }
+      } catch {
+        // Non-fatal repost error
+      }
+    }
+  } finally {
+    stickyScanRunning = false;
+  }
+
+  return { repostedCount };
+}
+
+function startScheduledDispatchLoop(): void {
+  const tick = async () => {
+    if (!getDiscordBotConfig()) return;
+    if (!schedulerRunning) {
+      schedulerRunning = true;
+      try {
+        const nowMs = Date.now();
+        const due = getScheduledDispatches().filter((s) => {
+          const ms = Date.parse(s.nextRunAt);
+          return Number.isFinite(ms) && ms <= nowMs;
+        });
+        for (const job of due) {
+          try {
+            await executeScheduledDispatch(job);
+          } catch {
+            await completeScheduledDispatchRun(job.id);
+          }
+        }
+      } finally {
+        schedulerRunning = false;
+      }
+    }
+    if (getBotAutoResponders().some((r) => r.enabled)) {
+      await scanAndExecuteAutoResponders();
+    }
+    if (getReactionRolePanelsInternal().some((p) => p.enabled)) {
+      await syncReactionRolePanels();
+    }
+    if (getStickyMessages().some((s) => s.enabled)) {
+      await scanAndRefreshStickyMessages();
+    }
+    const nowExpireMs = Date.now();
+    const expiredRoles = getTempRoles().filter((t) => {
+      const expMs = Date.parse(t.expiresAt);
+      return Number.isFinite(expMs) && expMs <= nowExpireMs;
+    });
+    for (const tr of expiredRoles.slice(0, 6)) {
+      try {
+        await discordSetMemberRole(
+          tr.userId,
+          tr.roleId,
+          false,
+          `Temporary role expired (${tr.roleName})`,
+        );
+        await appendModAuditEntry({
+          action: 'temp_role',
+          targetId: tr.userId,
+          targetName: tr.displayName,
+          actorName: 'Temp Role Timer',
+          reason: null,
+          detail: `Expired temporary role: ${tr.roleName}`,
+        });
+      } catch {
+        // Remove record even if member left or role was manually removed
+      }
+      await removeTempRoleAssignment(tr.id);
     }
   };
   const timer = setInterval(() => {
@@ -2010,18 +2446,34 @@ async function startServer() {
 
   app.get('/api/mod/overview', requireAdminSession, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const [roster, bansResult, ownerId, roles, voiceChannels, textChannels, botNickname, invites, scheduledEvents] =
-      await Promise.all([
-        readRoster(),
-        discordFetchGuildBans(),
-        getGuildOwnerId(),
-        discordFetchGuildRoles(),
-        discordFetchGuildVoiceChannels(),
-        discordFetchGuildTextChannels(),
-        discordFetchBotNickname(),
-        discordFetchGuildInvites(),
-        discordFetchScheduledEvents(),
-      ]);
+    const [
+      roster,
+      bansResult,
+      ownerId,
+      roles,
+      voiceChannels,
+      textChannels,
+      botNickname,
+      invites,
+      scheduledEvents,
+      guildGovernance,
+      emojis,
+      autoModRules,
+    ] = await Promise.all([
+      readRoster(),
+      discordFetchGuildBans(),
+      getGuildOwnerId(),
+      discordFetchGuildRoles(),
+      discordFetchGuildVoiceChannels(),
+      discordFetchGuildTextChannels(),
+      discordFetchBotNickname(),
+      discordFetchGuildInvites(),
+      discordFetchScheduledEvents(),
+      discordFetchGuildGovernance(),
+      discordFetchGuildEmojis(),
+      discordFetchAutoModRules(),
+    ]);
+    const webhooks = await discordFetchGuildWebhooks(textChannels);
     const botCfg = getDiscordBotConfig();
     const warnings = getWarningEntries();
 
@@ -2069,6 +2521,7 @@ async function startServer() {
       botNickname,
       guildId: botCfg?.guildId ?? roster.guildId ?? null,
       ownerId,
+      guildGovernance,
       memberModStates,
       roles,
       voiceChannels,
@@ -2085,8 +2538,15 @@ async function startServer() {
       botTemplates: getBotTemplates(),
       scheduledDispatches: getScheduledDispatches(),
       welcomeConfig: getWelcomeConfig(),
+      autoResponders: getBotAutoResponders(),
+      reactionRolePanels: getReactionRolePanels(),
+      stickyMessages: getStickyMessages(),
       invites,
       scheduledEvents,
+      emojis,
+      autoModRules,
+      webhooks,
+      tempRoles: getTempRoles(),
     });
   });
 
@@ -3913,6 +4373,383 @@ async function startServer() {
     res.json({ ok: true, welcomeConfig: saved });
   });
 
+  app.post('/api/mod/bot/responders', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const trigger = cleanModText(req.body?.trigger, 80);
+    const replyText = cleanMultilineModText(req.body?.replyText, 1500);
+    if (!trigger || !replyText) {
+      res.status(400).json({ error: 'Trigger phrase and reply message are required.' });
+      return;
+    }
+    const rawMode = req.body?.matchMode;
+    const matchMode: BotAutoResponderMatchMode =
+      rawMode === 'exact' || rawMode === 'contains' ? rawMode : 'startsWith';
+    const rawChannelId = cleanModText(req.body?.channelId, 32);
+    const channelId = isValidDiscordSnowflake(rawChannelId) ? rawChannelId : null;
+    const channels = channelId ? await discordFetchGuildTextChannels() : [];
+    const channelName = channelId
+      ? channels.find((c) => c.id === channelId)?.name || cleanModText(req.body?.channelName, 64) || channelId
+      : null;
+    const replyAsEmbed = Boolean(req.body?.replyAsEmbed);
+    const embedTitle = cleanModText(req.body?.embedTitle, 120) || trigger;
+    const colorHex =
+      typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+        ? req.body.colorHex.trim()
+        : '#B45309';
+    const reactionEmoji = cleanModText(req.body?.reactionEmoji, 32) || null;
+    const rawCd = Number(req.body?.cooldownSeconds);
+    const cooldownSeconds = Number.isFinite(rawCd) ? Math.max(5, Math.min(3600, Math.round(rawCd))) : 30;
+    const actorName = getActorName(req);
+
+    const rule = await addBotAutoResponder({
+      trigger,
+      matchMode,
+      channelId,
+      channelName,
+      replyText,
+      replyAsEmbed,
+      embedTitle,
+      colorHex,
+      reactionEmoji,
+      cooldownSeconds,
+      enabled: true,
+      createdBy: actorName,
+    });
+
+    await appendModAuditEntry({
+      action: 'bot_responder',
+      targetId: rule.id,
+      targetName: trigger,
+      actorName,
+      reason: channelName ? `#${channelName}` : 'All Channels',
+      detail: `Created auto-responder (${matchMode})`,
+    });
+
+    res.json({ ok: true, rule });
+  });
+
+  app.post(
+    '/api/mod/bot/responders/scan',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      try {
+        const result = await scanAndExecuteAutoResponders(getActorName(req));
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Auto-responder scan failed.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/mod/bot/responders/:id/toggle',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const updated = await toggleBotAutoResponder(id);
+      if (!updated) {
+        res.status(404).json({ error: 'Auto-responder rule not found.' });
+        return;
+      }
+      res.json({ ok: true, rule: updated });
+    },
+  );
+
+  app.delete(
+    '/api/mod/bot/responders/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const removed = await removeBotAutoResponder(id);
+      if (!removed) {
+        res.status(404).json({ error: 'Auto-responder rule not found.' });
+        return;
+      }
+      res.json({ ok: true });
+    },
+  );
+
+  app.post('/api/mod/bot/reaction-roles', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const channelId = cleanModText(req.body?.channelId, 32);
+    if (!isValidDiscordSnowflake(channelId)) {
+      res.status(400).json({ error: 'Select a valid Discord text channel.' });
+      return;
+    }
+    const title = cleanModText(req.body?.title, 200) || 'Self-Assignable Roles';
+    const description = cleanMultilineModText(req.body?.description, 1500);
+    const colorHex =
+      typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+        ? req.body.colorHex.trim()
+        : '#B45309';
+    const syncRemovals = Boolean(req.body?.syncRemovals);
+
+    const rawMappings: unknown[] = Array.isArray(req.body?.mappings) ? req.body.mappings : [];
+    const guildRoles = await discordFetchGuildRoles();
+    const roleNameById = new Map(guildRoles.map((r) => [r.id, r.name]));
+    const mappings: Array<{ emoji: string; roleId: string; roleName: string; label: string }> =
+      rawMappings
+        .slice(0, 6)
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const m = item as Record<string, unknown>;
+          const emoji = cleanModText(m['emoji'], 32);
+          const roleId = cleanModText(m['roleId'], 32);
+          if (!emoji || !isValidDiscordSnowflake(roleId)) return null;
+          const roleName = roleNameById.get(roleId) || cleanModText(m['roleName'], 64) || roleId;
+          const label = cleanModText(m['label'], 80) || roleName;
+          return { emoji, roleId, roleName, label };
+        })
+        .filter(
+          (m): m is { emoji: string; roleId: string; roleName: string; label: string } => Boolean(m),
+        );
+
+    if (mappings.length === 0) {
+      res.status(400).json({ error: 'Add at least one emoji-to-role mapping.' });
+      return;
+    }
+
+    const channels = await discordFetchGuildTextChannels();
+    const chName =
+      channels.find((c) => c.id === channelId)?.name ||
+      cleanModText(req.body?.channelName, 64) ||
+      channelId;
+
+    const lines = mappings.map((m) => `${m.emoji}  —  **${m.label}** (<@&${m.roleId}>)`).join('\n');
+    const embedDesc = description ? `${description}\n\n${lines}` : lines;
+    const colorNum = Number.parseInt(colorHex.slice(1), 16);
+
+    try {
+      const sent = await discordSendChannelMessage(channelId, {
+        embed: {
+          title,
+          description: embedDesc,
+          color: Number.isFinite(colorNum) ? colorNum : 0xb45309,
+          footerText: 'React below to claim or toggle your role',
+          timestamp: true,
+        },
+        suppressMentions: true,
+      });
+
+      for (const m of mappings) {
+        try {
+          await discordAddMessageReaction(channelId, sent.id, m.emoji);
+        } catch {
+          // Non-fatal if an emoji format fails
+        }
+      }
+
+      const actorName = getActorName(req);
+      const panel = await addReactionRolePanel({
+        channelId,
+        channelName: chName,
+        messageId: sent.id,
+        title,
+        description,
+        colorHex,
+        syncRemovals,
+        enabled: true,
+        mappings,
+        createdBy: actorName,
+      });
+
+      await appendModAuditEntry({
+        action: 'bot_reaction_role',
+        targetId: sent.id,
+        targetName: `#${chName}`,
+        actorName,
+        reason: title,
+        detail: `Published reaction role panel with ${mappings.length} role(s)`,
+      });
+
+      res.json({ ok: true, panel });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to publish reaction role panel.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/mod/bot/reaction-roles/sync',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      try {
+        const result = await syncReactionRolePanels(getActorName(req));
+        res.json({ ok: true, ...result });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Reaction role sync failed.',
+        });
+      }
+    },
+  );
+
+  app.post(
+    '/api/mod/bot/reaction-roles/:id/toggle',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const updated = await toggleReactionRolePanel(id);
+      if (!updated) {
+        res.status(404).json({ error: 'Reaction role panel not found.' });
+        return;
+      }
+      res.json({ ok: true, panel: updated });
+    },
+  );
+
+  app.delete(
+    '/api/mod/bot/reaction-roles/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const removed = await removeReactionRolePanel(id);
+      if (!removed) {
+        res.status(404).json({ error: 'Reaction role panel not found.' });
+        return;
+      }
+      res.json({ ok: true });
+    },
+  );
+
+  app.post('/api/mod/bot/sticky', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const channelId = cleanModText(req.body?.channelId, 32);
+    if (!isValidDiscordSnowflake(channelId)) {
+      res.status(400).json({ error: 'Select a valid Discord text channel.' });
+      return;
+    }
+    const title = cleanModText(req.body?.title, 200) || 'Pinned Channel Notice';
+    const content = cleanMultilineModText(req.body?.content, 1800);
+    if (!content) {
+      res.status(400).json({ error: 'Enter sticky notice message content.' });
+      return;
+    }
+    const colorHex =
+      typeof req.body?.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.colorHex.trim())
+        ? req.body.colorHex.trim()
+        : '#B45309';
+    const rawBetween = Number(req.body?.minMessagesBetween);
+    const minMessagesBetween = Number.isFinite(rawBetween)
+      ? Math.max(2, Math.min(25, Math.round(rawBetween)))
+      : 4;
+
+    const existing = getStickyMessages().find((s) => s.channelId === channelId);
+    if (existing?.lastMessageId) {
+      try {
+        await discordDeleteChannelMessage(
+          channelId,
+          existing.lastMessageId,
+          'Replaced channel sticky notice',
+        );
+      } catch {
+        // Ignore missing message
+      }
+    }
+
+    const channels = await discordFetchGuildTextChannels();
+    const chName =
+      channels.find((c) => c.id === channelId)?.name ||
+      cleanModText(req.body?.channelName, 64) ||
+      channelId;
+    const roster = await readRoster();
+
+    try {
+      const newMsgId = await postStickyEmbedMessage(channelId, roster.guildName || 'Discord', {
+        title,
+        content,
+        colorHex,
+      });
+      const actorName = getActorName(req);
+      const sticky = await addOrReplaceStickyMessage({
+        channelId,
+        channelName: chName,
+        title,
+        content,
+        colorHex,
+        minMessagesBetween,
+        lastMessageId: newMsgId,
+        enabled: true,
+        createdBy: actorName,
+      });
+      await appendModAuditEntry({
+        action: 'bot_sticky',
+        targetId: channelId,
+        targetName: `#${chName}`,
+        actorName,
+        reason: title,
+        detail: `Set channel sticky notice (every ${minMessagesBetween} msgs)`,
+      });
+      res.json({ ok: true, sticky });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to post sticky notice.',
+      });
+    }
+  });
+
+  app.post('/api/mod/bot/sticky/run', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const forceId = cleanModText(req.body?.forceId, 64) || undefined;
+    try {
+      const result = await scanAndRefreshStickyMessages({
+        forceId,
+        actorOverride: getActorName(req),
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Sticky refresh failed.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/mod/bot/sticky/:id/toggle',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const updated = await toggleStickyMessage(id);
+      if (!updated) {
+        res.status(404).json({ error: 'Sticky rule not found.' });
+        return;
+      }
+      res.json({ ok: true, sticky: updated });
+    },
+  );
+
+  app.delete(
+    '/api/mod/bot/sticky/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const removed = await removeStickyMessage(id);
+      if (!removed) {
+        res.status(404).json({ error: 'Sticky rule not found.' });
+        return;
+      }
+      if (removed.lastMessageId) {
+        try {
+          await discordDeleteChannelMessage(
+            removed.channelId,
+            removed.lastMessageId,
+            'Removed sticky notice rule',
+          );
+        } catch {
+          // Non-fatal
+        }
+      }
+      res.json({ ok: true });
+    },
+  );
+
   app.post(
     '/api/mod/bot/welcome/test',
     requireAllowedOrigin,
@@ -4222,6 +5059,436 @@ async function startServer() {
     }
   });
 
+  app.post('/api/mod/guild/profile', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const name = req.body?.name !== undefined ? cleanModText(req.body.name, 100) : undefined;
+    const verificationLevel =
+      typeof req.body?.verificationLevel === 'number' ? req.body.verificationLevel : undefined;
+    const defaultMessageNotifications =
+      typeof req.body?.defaultMessageNotifications === 'number'
+        ? req.body.defaultMessageNotifications
+        : undefined;
+    const explicitContentFilter =
+      typeof req.body?.explicitContentFilter === 'number'
+        ? req.body.explicitContentFilter
+        : undefined;
+    try {
+      const updated = await discordUpdateGuildGovernance(
+        { name, verificationLevel, defaultMessageNotifications, explicitContentFilter },
+        'Server governance updated via admin panel',
+      );
+      if (updated.name) {
+        const roster = await readRoster();
+        roster.guildName = updated.name;
+        await writeRoster(roster);
+      }
+      await appendModAuditEntry({
+        action: 'guild_update',
+        targetId: 'guild',
+        targetName: updated.name,
+        actorName: getActorName(req),
+        reason: null,
+        detail: `Verification L${updated.verificationLevel} · Content L${updated.explicitContentFilter}`,
+      });
+      res.json({ ok: true, guildGovernance: updated });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update Discord server settings.',
+      });
+    }
+  });
+
+  app.post('/api/mod/raid-lockdown', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const locked = Boolean(req.body?.locked);
+    const reason =
+      cleanModText(req.body?.reason, 280) ||
+      (locked ? 'Emergency raid lockdown activated via admin panel' : 'Server lockdown lifted');
+    try {
+      const channels = await discordFetchGuildTextChannels();
+      if (channels.length === 0) {
+        res.status(400).json({ error: 'No text channels available to update.' });
+        return;
+      }
+      const targets = channels.filter((c) => c.locked !== locked).slice(0, 25);
+      let updatedCount = 0;
+      for (const ch of targets) {
+        try {
+          await discordSetChannelLock(ch.id, locked, reason);
+          updatedCount += 1;
+        } catch {
+          // Continue updating remaining channels
+        }
+      }
+      await appendModAuditEntry({
+        action: 'raid_lockdown',
+        targetId: 'guild',
+        targetName: `${updatedCount} channels`,
+        actorName: getActorName(req),
+        reason,
+        detail: locked ? 'Activated emergency server lockdown' : 'Restored text channel access',
+      });
+      res.json({ ok: true, locked, updatedCount });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to toggle emergency lockdown.',
+      });
+    }
+  });
+
+  app.post('/api/mod/automod', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const name = cleanModText(req.body?.name, 100);
+    const mode = req.body?.mode === 'mention_spam' ? 'mention_spam' : 'keyword';
+    const rawKeywords = Array.isArray(req.body?.keywords)
+      ? req.body.keywords.map((k: unknown) => cleanModText(k, 60)).filter(Boolean)
+      : typeof req.body?.keywordsText === 'string'
+        ? req.body.keywordsText
+            .split(/[\n,]+/)
+            .map((k: string) => cleanModText(k, 60))
+            .filter(Boolean)
+        : [];
+    const mentionLimit = Number.isFinite(Number(req.body?.mentionLimit))
+      ? Number(req.body.mentionLimit)
+      : 6;
+    const timeoutSeconds = Number.isFinite(Number(req.body?.timeoutSeconds))
+      ? Number(req.body.timeoutSeconds)
+      : 0;
+    const alertChannelId = cleanModText(req.body?.alertChannelId, 32);
+
+    try {
+      const rule = await discordCreateAutoModRule({
+        name,
+        mode,
+        keywords: rawKeywords,
+        mentionLimit,
+        timeoutSeconds,
+        alertChannelId: isValidDiscordSnowflake(alertChannelId) ? alertChannelId : null,
+        reason: 'Created AutoMod shield via admin panel',
+      });
+      await appendModAuditEntry({
+        action: 'automod_rule',
+        targetId: rule.id,
+        targetName: rule.name,
+        actorName: getActorName(req),
+        reason: null,
+        detail:
+          mode === 'mention_spam'
+            ? `Created Mention Spam AutoMod (limit ${mentionLimit})`
+            : `Created Keyword AutoMod (${rawKeywords.length} phrases)`,
+      });
+      res.json({ ok: true, rule });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to create Discord AutoMod rule.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/mod/automod/:ruleId/toggle',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const ruleId = req.params['ruleId'] || '';
+      const enabled = Boolean(req.body?.enabled);
+      try {
+        await discordToggleAutoModRule(ruleId, enabled, 'Toggled AutoMod rule via admin panel');
+        await appendModAuditEntry({
+          action: 'automod_rule',
+          targetId: ruleId,
+          targetName: cleanModText(req.body?.name, 100) || ruleId,
+          actorName: getActorName(req),
+          reason: null,
+          detail: enabled ? 'Enabled AutoMod rule' : 'Paused AutoMod rule',
+        });
+        res.json({ ok: true, enabled });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to toggle AutoMod rule.',
+        });
+      }
+    },
+  );
+
+  app.delete('/api/mod/automod/:ruleId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const ruleId = req.params['ruleId'] || '';
+    try {
+      await discordDeleteAutoModRule(ruleId, 'Deleted AutoMod rule via admin panel');
+      await appendModAuditEntry({
+        action: 'automod_rule',
+        targetId: ruleId,
+        targetName: cleanModText(req.body?.name, 100) || ruleId,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Deleted AutoMod rule',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to delete AutoMod rule.',
+      });
+    }
+  });
+
+  app.post('/api/mod/emoji', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const name = cleanModText(req.body?.name, 32);
+    const imageUrl = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+    try {
+      const emoji = await discordCreateGuildEmoji({
+        name,
+        imageUrl,
+        reason: 'Uploaded server emoji via admin panel',
+      });
+      await appendModAuditEntry({
+        action: 'emoji_manage',
+        targetId: emoji.id,
+        targetName: `:${emoji.name}:`,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Uploaded custom guild emoji',
+      });
+      res.json({ ok: true, emoji });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to upload custom emoji.',
+      });
+    }
+  });
+
+  app.delete('/api/mod/emoji/:emojiId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const emojiId = req.params['emojiId'] || '';
+    const emojiName = cleanModText(req.body?.name, 32) || emojiId;
+    try {
+      await discordDeleteGuildEmoji(emojiId, 'Deleted custom emoji via admin panel');
+      await appendModAuditEntry({
+        action: 'emoji_manage',
+        targetId: emojiId,
+        targetName: `:${emojiName}:`,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Removed custom guild emoji',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to delete custom emoji.',
+      });
+    }
+  });
+
+  app.post('/api/mod/webhook', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const channelId = cleanModText(req.body?.channelId, 32);
+    const name = cleanModText(req.body?.name, 80);
+    if (!isValidDiscordSnowflake(channelId) || !name) {
+      res.status(400).json({ error: 'Valid channel and webhook name are required.' });
+      return;
+    }
+    try {
+      const channels = await discordFetchGuildTextChannels();
+      const chName = channels.find((c) => c.id === channelId)?.name || channelId;
+      const webhook = await discordCreateChannelWebhook(
+        channelId,
+        name,
+        'Created channel webhook via admin panel',
+      );
+      webhook.channelName = chName;
+      await appendModAuditEntry({
+        action: 'webhook_manage',
+        targetId: webhook.id,
+        targetName: webhook.name,
+        actorName: getActorName(req),
+        reason: `#${chName}`,
+        detail: `Created incoming webhook in #${chName}`,
+      });
+      res.json({ ok: true, webhook });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to create webhook.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/mod/webhook/:webhookId/test',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const webhookId = req.params['webhookId'] || '';
+      const content = cleanMultilineModText(req.body?.content, 1800);
+      const webhookName = cleanModText(req.body?.name, 80);
+      try {
+        await discordExecuteGuildWebhookTest(
+          webhookId,
+          content || 'MafiaRegistry webhook signal verified.',
+          webhookName || undefined,
+        );
+        await appendModAuditEntry({
+          action: 'webhook_manage',
+          targetId: webhookId,
+          targetName: webhookName || webhookId,
+          actorName: getActorName(req),
+          reason: null,
+          detail: 'Sent test dispatch through webhook',
+        });
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to dispatch test webhook message.',
+        });
+      }
+    },
+  );
+
+  app.delete('/api/mod/webhook/:webhookId', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const webhookId = req.params['webhookId'] || '';
+    const webhookName = cleanModText(req.body?.name, 80) || webhookId;
+    try {
+      await discordDeleteGuildWebhook(webhookId, 'Deleted webhook via admin panel');
+      await appendModAuditEntry({
+        action: 'webhook_manage',
+        targetId: webhookId,
+        targetName: webhookName,
+        actorName: getActorName(req),
+        reason: null,
+        detail: 'Deleted channel webhook',
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to delete webhook.',
+      });
+    }
+  });
+
+  app.get('/api/mod/prune-preview', requireAdminSession, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawDays = Number(req.query['days']);
+    const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(30, Math.round(rawDays))) : 30;
+    try {
+      const count = await discordPreviewGuildPrune(days);
+      res.json({ ok: true, days, count });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to preview inactive member prune.',
+      });
+    }
+  });
+
+  app.post('/api/mod/prune', requireAllowedOrigin, requireAdminSession, async (req, res) => {
+    const rawDays = Number(req.body?.days);
+    const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(30, Math.round(rawDays))) : 30;
+    const reason = cleanModText(req.body?.reason, 280);
+    try {
+      const pruned = await discordExecuteGuildPrune(
+        days,
+        reason || `Pruned ${days}+ day inactive members via admin panel`,
+      );
+      await appendModAuditEntry({
+        action: 'prune_members',
+        targetId: `${days}d`,
+        targetName: `${pruned} members`,
+        actorName: getActorName(req),
+        reason: reason || null,
+        detail: `Executed ${days}-day inactivity prune (${pruned} removed)`,
+      });
+      res.json({ ok: true, pruned, days });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to execute member prune.',
+      });
+    }
+  });
+
+  app.post(
+    '/api/mod/member/:userId/temp-role',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const userId = req.params['userId'] || '';
+      const roleId = cleanModText(req.body?.roleId, 32);
+      const rawHours = Number(req.body?.hours);
+      if (!isValidDiscordSnowflake(userId) || !isValidDiscordSnowflake(roleId)) {
+        res.status(400).json({ error: 'Valid Discord user ID and role ID are required.' });
+        return;
+      }
+      if (!Number.isFinite(rawHours) || rawHours < 1 || rawHours > 720) {
+        res.status(400).json({ error: 'Duration must be between 1 and 720 hours.' });
+        return;
+      }
+      const hours = Math.round(rawHours);
+      const roles = await discordFetchGuildRoles();
+      const matchedRole = roles.find((r) => r.id === roleId);
+      if (!matchedRole) {
+        res.status(400).json({ error: 'Selected role not found or is managed by an integration.' });
+        return;
+      }
+      const actorName = getActorName(req);
+      const targetName = await resolveMemberDisplayName(userId);
+      try {
+        await discordSetMemberRole(
+          userId,
+          roleId,
+          true,
+          `Temporary role (${hours}h) assigned via admin panel`,
+        );
+        const expiresAt = new Date(Date.now() + hours * 3_600_000).toISOString();
+        const assignment = await addTempRoleAssignment({
+          userId,
+          displayName: targetName,
+          roleId,
+          roleName: matchedRole.name,
+          assignedBy: actorName,
+          expiresAt,
+        });
+        await appendModAuditEntry({
+          action: 'temp_role',
+          targetId: userId,
+          targetName,
+          actorName,
+          reason: `${hours}h`,
+          detail: `Assigned timed role ${matchedRole.name} for ${hours}h`,
+        });
+        res.json({ ok: true, tempRole: assignment });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to assign temporary role.',
+        });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/mod/temp-role/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const id = cleanModText(req.params['id'], 64);
+      const existing = getTempRoles().find((t) => t.id === id);
+      if (!existing) {
+        res.status(404).json({ error: 'Temporary role assignment not found.' });
+        return;
+      }
+      try {
+        await discordSetMemberRole(
+          existing.userId,
+          existing.roleId,
+          false,
+          'Temporary role revoked early via admin panel',
+        );
+      } catch {
+        // Still clean up local ledger if role was already removed manually
+      }
+      await removeTempRoleAssignment(id);
+      await appendModAuditEntry({
+        action: 'temp_role',
+        targetId: existing.userId,
+        targetName: existing.displayName,
+        actorName: getActorName(req),
+        reason: null,
+        detail: `Revoked temporary role: ${existing.roleName}`,
+      });
+      res.json({ ok: true });
+    },
+  );
+
   app.get('/api/discord/status', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const roster = await readRoster();
@@ -4260,7 +5527,10 @@ async function startServer() {
           }
         }
       }
-      const inviteStats = await getDiscordInviteCounts();
+      const [inviteStats, publicEvents] = await Promise.all([
+        getDiscordInviteCounts(),
+        getCachedPublicEvents().catch(() => []),
+      ]);
       const enriched = applyVoiceStatsToRoster(roster);
       res.json({
         ...enriched,
@@ -4269,6 +5539,7 @@ async function startServer() {
         inviteOnlineCount: inviteStats.onlineCount ?? enriched.inviteOnlineCount,
         announcement: getServerAnnouncement(),
         customRules: getCustomRules(),
+        publicEvents,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unable to load roster.';

@@ -10,16 +10,25 @@ import {
   PinOff,
   Play,
   Plus,
+  Power,
   Radio,
+  RefreshCw,
   Send,
   Sparkles,
+  StickyNote,
+  Tags,
   Trash2,
   UserPlus,
+  Zap,
 } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type {
+  BotAutoResponderMatchMode,
+  BotAutoResponderRule,
   BotDispatchEntry,
   BotEmbedTemplate,
+  BotReactionRolePanel,
+  BotStickyMessageRule,
   BotWelcomeConfig,
   DiscordEmbedDraft,
   DiscordGuildRole,
@@ -41,6 +50,9 @@ interface BotDispatchPanelProps {
   templates: BotEmbedTemplate[];
   scheduledDispatches: ScheduledDispatchEntry[];
   welcomeConfig: BotWelcomeConfig;
+  autoResponders: BotAutoResponderRule[];
+  reactionRolePanels: BotReactionRolePanel[];
+  stickyMessages: BotStickyMessageRule[];
   busyAction: string | null;
   executeModRequest: (
     actionKey: string,
@@ -114,6 +126,9 @@ export function BotDispatchPanel({
   templates,
   scheduledDispatches,
   welcomeConfig,
+  autoResponders,
+  reactionRolePanels,
+  stickyMessages,
   busyAction,
   executeModRequest,
 }: BotDispatchPanelProps) {
@@ -153,6 +168,34 @@ export function BotDispatchPanel({
   const [welcomeMessage, setWelcomeMessage] = useState(welcomeConfig.message);
   const [welcomeColorHex, setWelcomeColorHex] = useState(welcomeConfig.colorHex);
 
+  // Auto-Responder & !Command state
+  const [respTrigger, setRespTrigger] = useState('');
+  const [respMode, setRespMode] = useState<BotAutoResponderMatchMode>('startsWith');
+  const [respChannelId, setRespChannelId] = useState('');
+  const [respReply, setRespReply] = useState('');
+  const [respAsEmbed, setRespAsEmbed] = useState(true);
+  const [respEmbedTitle, setRespEmbedTitle] = useState('');
+  const [respColorHex, setRespColorHex] = useState('#B45309');
+  const [respReaction, setRespReaction] = useState('');
+  const [respCooldown, setRespCooldown] = useState('30');
+
+  // Reaction Roles Studio state
+  const [rrChannelId, setRrChannelId] = useState('');
+  const [rrTitle, setRrTitle] = useState('');
+  const [rrDesc, setRrDesc] = useState('');
+  const [rrColorHex, setRrColorHex] = useState('#B45309');
+  const [rrSyncRemovals, setRrSyncRemovals] = useState(true);
+  const [rrRows, setRrRows] = useState<Array<{ emoji: string; roleId: string; label: string }>>([
+    { emoji: '✅', roleId: '', label: '' },
+  ]);
+
+  // Sticky Channel Notice state
+  const [stickyChannelId, setStickyChannelId] = useState('');
+  const [stickyTitle, setStickyTitle] = useState('');
+  const [stickyContent, setStickyContent] = useState('');
+  const [stickyColorHex, setStickyColorHex] = useState('#B45309');
+  const [stickyBetween, setStickyBetween] = useState('4');
+
   useEffect(() => {
     setBotNickInput(botNickname ?? '');
   }, [botNickname]);
@@ -170,7 +213,21 @@ export function BotDispatchPanel({
     if (!channelId && textChannels.length > 0) {
       setChannelId(textChannels[0].id);
     }
-  }, [channelId, textChannels]);
+    if (!rrChannelId && textChannels.length > 0) {
+      setRrChannelId(textChannels[0].id);
+    }
+    if (!stickyChannelId && textChannels.length > 0) {
+      setStickyChannelId(textChannels[0].id);
+    }
+  }, [channelId, rrChannelId, stickyChannelId, textChannels]);
+
+  useEffect(() => {
+    if (roles.length > 0) {
+      setRrRows((prev) =>
+        prev.map((row) => (row.roleId ? row : { ...row, roleId: roles[0].id })),
+      );
+    }
+  }, [roles]);
 
   const builtInPresets = useMemo(
     () =>
@@ -459,6 +516,108 @@ export function BotDispatchPanel({
     if (ok) {
       setEditingDispatchId(null);
       setEditingContent('');
+    }
+  };
+
+  const handleCreateResponder = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!respTrigger.trim() || !respReply.trim()) return;
+    const cd = Number(respCooldown);
+    const ok = await executeModRequest(
+      'responder-add',
+      '/api/mod/bot/responders',
+      'POST',
+      {
+        trigger: respTrigger.trim(),
+        matchMode: respMode,
+        channelId: respChannelId || null,
+        replyText: respReply.trim(),
+        replyAsEmbed: respAsEmbed,
+        embedTitle: respEmbedTitle.trim() || undefined,
+        colorHex: respColorHex,
+        reactionEmoji: respReaction.trim() || null,
+        cooldownSeconds: Number.isFinite(cd) ? cd : 30,
+      },
+      `${copy.modResponderAddBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setRespTrigger('');
+      setRespReply('');
+      setRespEmbedTitle('');
+      setRespReaction('');
+    }
+  };
+
+  const handleScanResponders = () => {
+    void executeModRequest(
+      'responder-scan',
+      '/api/mod/bot/responders/scan',
+      'POST',
+      {},
+      `${copy.modResponderScanNowBtn} — OK`,
+      false,
+      false,
+    );
+  };
+
+  const handlePublishReactionPanel = async (e: FormEvent) => {
+    e.preventDefault();
+    const validMappings = rrRows
+      .filter((r) => r.emoji.trim() && r.roleId.trim())
+      .map((r) => ({
+        emoji: r.emoji.trim(),
+        roleId: r.roleId.trim(),
+        label: r.label.trim() || roles.find((role) => role.id === r.roleId)?.name || '',
+      }));
+    if (!rrChannelId || validMappings.length === 0) return;
+
+    const ok = await executeModRequest(
+      'rr-publish',
+      '/api/mod/bot/reaction-roles',
+      'POST',
+      {
+        channelId: rrChannelId,
+        title: rrTitle.trim() || 'Self-Assignable Roles',
+        description: rrDesc.trim(),
+        colorHex: rrColorHex,
+        syncRemovals: rrSyncRemovals,
+        mappings: validMappings,
+      },
+      `${copy.modReactionRolePublishBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setRrTitle('');
+      setRrDesc('');
+      setRrRows([{ emoji: '✅', roleId: roles[0]?.id ?? '', label: '' }]);
+    }
+  };
+
+  const handleCreateSticky = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!stickyChannelId || !stickyContent.trim()) return;
+    const betweenNum = Math.max(2, Math.min(25, Number(stickyBetween) || 4));
+    const ok = await executeModRequest(
+      'sticky-publish',
+      '/api/mod/bot/sticky',
+      'POST',
+      {
+        channelId: stickyChannelId,
+        title: stickyTitle.trim() || 'Pinned Channel Notice',
+        content: stickyContent.trim(),
+        colorHex: stickyColorHex,
+        minMessagesBetween: betweenNum,
+      },
+      `${copy.modStickyPublishBtn} — OK`,
+      false,
+      false,
+    );
+    if (ok) {
+      setStickyTitle('');
+      setStickyContent('');
     }
   };
 
@@ -1723,6 +1882,650 @@ export function BotDispatchPanel({
           </PhysicalButton>
         </div>
       </form>
+
+      {/* Bot Auto-Responder & !Commands Studio */}
+      <div className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 pb-3 dark:border-neutral-800">
+          <div>
+            <h3 className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.modResponderHeading}</span>
+            </h3>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              {copy.modResponderSubheading}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busyAction !== null || autoResponders.length === 0}
+            onClick={handleScanResponders}
+            className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+          >
+            <RefreshCw className={`h-3 w-3 ${busyAction === 'responder-scan' ? 'animate-spin' : ''}`} />
+            <span>{copy.modResponderScanNowBtn}</span>
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleCreateResponder(e)} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input
+              type="text"
+              maxLength={80}
+              value={respTrigger}
+              onChange={(e) => setRespTrigger(e.target.value)}
+              placeholder={copy.modResponderTriggerPlaceholder}
+              className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+            />
+            <select
+              value={respMode}
+              onChange={(e) => setRespMode(e.target.value as BotAutoResponderMatchMode)}
+              className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            >
+              <option value="startsWith">{copy.modResponderModeStarts}</option>
+              <option value="exact">{copy.modResponderModeExact}</option>
+              <option value="contains">{copy.modResponderModeContains}</option>
+            </select>
+            <select
+              value={respChannelId}
+              onChange={(e) => setRespChannelId(e.target.value)}
+              className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            >
+              <option value="">{copy.modResponderAllChannels}</option>
+              {textChannels.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  #{ch.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <textarea
+            rows={2}
+            maxLength={1500}
+            value={respReply}
+            onChange={(e) => setRespReply(e.target.value)}
+            placeholder={copy.modResponderReplyPlaceholder}
+            className="w-full resize-y rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+          />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10.5px] text-neutral-800 dark:text-neutral-200">
+              <input
+                type="checkbox"
+                checked={respAsEmbed}
+                onChange={(e) => setRespAsEmbed(e.target.checked)}
+                className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+              />
+              <span>{copy.modResponderEmbedToggle}</span>
+            </label>
+
+            {respAsEmbed && (
+              <>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={respEmbedTitle}
+                  onChange={(e) => setRespEmbedTitle(e.target.value)}
+                  placeholder={copy.modResponderEmbedTitlePlaceholder}
+                  className="min-w-[160px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                />
+                <input
+                  type="color"
+                  value={respColorHex}
+                  onChange={(e) => setRespColorHex(e.target.value)}
+                  aria-label={copy.modDispatchEmbedColorLabel}
+                  className="h-7 w-9 cursor-pointer border border-neutral-300 bg-transparent p-0 dark:border-neutral-700"
+                />
+              </>
+            )}
+
+            <input
+              type="text"
+              maxLength={32}
+              value={respReaction}
+              onChange={(e) => setRespReaction(e.target.value)}
+              placeholder={copy.modResponderReactionPlaceholder}
+              className="w-36 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+            />
+
+            <label className="inline-flex items-center gap-1.5 font-mono text-[10px] text-neutral-600 dark:text-neutral-400">
+              <span>{copy.modResponderCooldownLabel}:</span>
+              <input
+                type="number"
+                min={5}
+                max={3600}
+                value={respCooldown}
+                onChange={(e) => setRespCooldown(e.target.value)}
+                className="w-16 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 font-mono text-xs text-neutral-950 tabular-nums focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+              />
+            </label>
+
+            <PhysicalButton
+              type="submit"
+              disabled={busyAction !== null || !respTrigger.trim() || !respReply.trim()}
+              className="btn-keycap-primary ms-auto min-h-[36px] cursor-pointer gap-1.5 px-4 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+            >
+              <Plus className="relative z-10 h-3 w-3" />
+              <span className="relative z-10">{copy.modResponderAddBtn}</span>
+            </PhysicalButton>
+          </div>
+        </form>
+
+        {autoResponders.length > 0 ? (
+          <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {autoResponders.map((rule) => (
+              <li
+                key={rule.id}
+                className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-neutral-950 dark:text-white">
+                      {rule.trigger}
+                    </span>
+                    <span className="font-mono text-[9.5px] tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      {rule.matchMode} · {rule.channelName ? `#${rule.channelName}` : copy.modResponderAllChannels}
+                    </span>
+                    <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                      · {copy.modResponderHitsLabel(rule.hitCount)} · {rule.cooldownSeconds}s
+                    </span>
+                    {rule.reactionEmoji && <span className="text-xs">{rule.reactionEmoji}</span>}
+                  </div>
+                  <p dir="auto" className="truncate text-xs text-neutral-600 dark:text-neutral-300">
+                    {rule.replyText}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `responder-toggle-${rule.id}`,
+                        `/api/mod/bot/responders/${encodeURIComponent(rule.id)}/toggle`,
+                        'POST',
+                        {},
+                        `${rule.trigger} — ${!rule.enabled ? copy.graphicsValueOn : copy.graphicsValueOff}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className={`cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase ${
+                      rule.enabled ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Power className="h-3 w-3" />
+                    <span>{rule.enabled ? copy.graphicsValueOn : copy.graphicsValueOff}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `responder-del-${rule.id}`,
+                        `/api/mod/bot/responders/${encodeURIComponent(rule.id)}`,
+                        'DELETE',
+                        {},
+                        `${rule.trigger} — ${copy.modDispatchDeleteBtn}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-[3px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+            {copy.modResponderEmpty}
+          </p>
+        )}
+      </div>
+
+      {/* Bot Reaction Roles Studio */}
+      <div className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 pb-3 dark:border-neutral-800">
+          <div>
+            <h3 className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+              <Tags className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.modReactionRolesHeading}</span>
+            </h3>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              {copy.modReactionRolesSubheading}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busyAction !== null || reactionRolePanels.length === 0}
+            onClick={() =>
+              void executeModRequest(
+                'rr-sync',
+                '/api/mod/bot/reaction-roles/sync',
+                'POST',
+                {},
+                `${copy.modReactionRoleSyncNowBtn} — OK`,
+                false,
+                true,
+              )
+            }
+            className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+          >
+            <RefreshCw className={`h-3 w-3 ${busyAction === 'rr-sync' ? 'animate-spin' : ''}`} />
+            <span>{copy.modReactionRoleSyncNowBtn}</span>
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handlePublishReactionPanel(e)} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <select
+              value={rrChannelId}
+              onChange={(e) => setRrChannelId(e.target.value)}
+              className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            >
+              {textChannels.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  #{ch.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              maxLength={200}
+              value={rrTitle}
+              onChange={(e) => setRrTitle(e.target.value)}
+              placeholder={copy.modReactionRoleTitlePlaceholder}
+              className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+            />
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                {copy.modDispatchEmbedColorLabel}:
+              </span>
+              <input
+                type="color"
+                value={rrColorHex}
+                onChange={(e) => setRrColorHex(e.target.value)}
+                className="h-7 w-10 cursor-pointer border border-neutral-300 bg-transparent p-0 dark:border-neutral-700"
+              />
+            </div>
+          </div>
+
+          <input
+            type="text"
+            maxLength={500}
+            value={rrDesc}
+            onChange={(e) => setRrDesc(e.target.value)}
+            placeholder={copy.modReactionRoleDescPlaceholder}
+            className="w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+          />
+
+          <div className="space-y-2">
+            {rrRows.map((row, idx) => (
+              <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={row.emoji}
+                  onChange={(e) =>
+                    setRrRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, emoji: e.target.value } : item)),
+                    )
+                  }
+                  placeholder={copy.modReactionRoleEmojiPlaceholder}
+                  className="rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-2"
+                />
+                <select
+                  value={row.roleId}
+                  onChange={(e) =>
+                    setRrRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, roleId: e.target.value } : item)),
+                    )
+                  }
+                  className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white sm:col-span-4"
+                >
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={row.label}
+                  onChange={(e) =>
+                    setRrRows((prev) =>
+                      prev.map((item, i) => (i === idx ? { ...item, label: e.target.value } : item)),
+                    )
+                  }
+                  placeholder={copy.modReactionRoleLabelPlaceholder}
+                  className="rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-5"
+                />
+                <button
+                  type="button"
+                  disabled={rrRows.length <= 1}
+                  onClick={() => setRrRows((prev) => prev.filter((_, i) => i !== idx))}
+                  className="btn-keycap cursor-pointer px-2 py-1.5 font-mono text-xs disabled:opacity-40 sm:col-span-1"
+                  aria-label={copy.modDispatchDeleteBtn}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {rrRows.length < 6 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const fallbackEmoji = QUICK_REACTIONS[rrRows.length % QUICK_REACTIONS.length] || '⭐';
+                    setRrRows((prev) => [
+                      ...prev,
+                      { emoji: fallbackEmoji, roleId: roles[0]?.id ?? '', label: '' },
+                    ]);
+                  }}
+                  className="btn-keycap cursor-pointer gap-1 px-2.5 py-1.5 font-mono text-[10px] tracking-wider uppercase"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>{copy.modReactionRoleAddRowBtn}</span>
+                </button>
+              )}
+              <label className="inline-flex cursor-pointer items-center gap-2 font-mono text-[10.5px] text-neutral-800 dark:text-neutral-200">
+                <input
+                  type="checkbox"
+                  checked={rrSyncRemovals}
+                  onChange={(e) => setRrSyncRemovals(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-neutral-950 dark:accent-white"
+                />
+                <span>{copy.modReactionRoleSyncRemovalsLabel}</span>
+              </label>
+            </div>
+
+            <PhysicalButton
+              type="submit"
+              disabled={busyAction !== null || !rrChannelId || roles.length === 0}
+              className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1.5 px-4 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+            >
+              <Send className="relative z-10 h-3 w-3" />
+              <span className="relative z-10">{copy.modReactionRolePublishBtn}</span>
+            </PhysicalButton>
+          </div>
+        </form>
+
+        {reactionRolePanels.length > 0 ? (
+          <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {reactionRolePanels.map((panel) => (
+              <li
+                key={panel.id}
+                className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-neutral-950 dark:text-white">
+                      {panel.title}
+                    </span>
+                    <span className="font-mono text-[9.5px] text-neutral-500 uppercase dark:text-neutral-400">
+                      #{panel.channelName} · {copy.modReactionRoleGrantedLabel(panel.grantedCount)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 font-mono text-[10px] text-neutral-600 dark:text-neutral-300">
+                    {panel.mappings.map((m, i) => (
+                      <span key={`${panel.id}-${i}`}>
+                        {m.emoji} {m.roleName}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `rr-toggle-${panel.id}`,
+                        `/api/mod/bot/reaction-roles/${encodeURIComponent(panel.id)}/toggle`,
+                        'POST',
+                        {},
+                        `${panel.title} — ${!panel.enabled ? copy.graphicsValueOn : copy.graphicsValueOff}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className={`cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase ${
+                      panel.enabled ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Power className="h-3 w-3" />
+                    <span>{panel.enabled ? copy.graphicsValueOn : copy.graphicsValueOff}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `rr-del-${panel.id}`,
+                        `/api/mod/bot/reaction-roles/${encodeURIComponent(panel.id)}`,
+                        'DELETE',
+                        {},
+                        `${panel.title} — ${copy.modDispatchDeleteBtn}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-[3px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+            {copy.modReactionRoleEmpty}
+          </p>
+        )}
+      </div>
+
+      {/* Sticky Channel Notice Bot */}
+      <div className="space-y-4 rounded-[3px] border border-neutral-200 p-4 dark:border-neutral-800 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-neutral-200 pb-3 dark:border-neutral-800">
+          <div>
+            <h3 className="flex items-center gap-2 font-mono text-[10.5px] font-medium tracking-[0.14em] text-neutral-950 uppercase dark:text-white">
+              <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{copy.modStickyHeading}</span>
+            </h3>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              {copy.modStickySubheading}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busyAction !== null || stickyMessages.length === 0}
+            onClick={() =>
+              void executeModRequest(
+                'sticky-run',
+                '/api/mod/bot/sticky/run',
+                'POST',
+                {},
+                `${copy.modStickyRefreshNowBtn} — OK`,
+                false,
+                false,
+              )
+            }
+            className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10px] tracking-wider whitespace-nowrap uppercase"
+          >
+            <RefreshCw className={`h-3 w-3 ${busyAction === 'sticky-run' ? 'animate-spin' : ''}`} />
+            <span>{copy.modStickyRefreshNowBtn}</span>
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleCreateSticky(e)} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <select
+              value={stickyChannelId}
+              onChange={(e) => setStickyChannelId(e.target.value)}
+              className="min-h-[36px] rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+            >
+              {textChannels.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  #{ch.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              maxLength={200}
+              value={stickyTitle}
+              onChange={(e) => setStickyTitle(e.target.value)}
+              placeholder={copy.modStickyTitlePlaceholder}
+              className="rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:col-span-2"
+            />
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-400">
+                {copy.modDispatchEmbedColorLabel}:
+              </span>
+              <input
+                type="color"
+                value={stickyColorHex}
+                onChange={(e) => setStickyColorHex(e.target.value)}
+                className="h-7 w-10 cursor-pointer border border-neutral-300 bg-transparent p-0 dark:border-neutral-700"
+              />
+            </div>
+          </div>
+
+          <textarea
+            rows={2}
+            maxLength={1800}
+            value={stickyContent}
+            onChange={(e) => setStickyContent(e.target.value)}
+            placeholder={copy.modStickyContentPlaceholder}
+            className="w-full resize-y rounded-[2px] border border-neutral-300 bg-transparent px-3 py-2 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 font-mono text-[10px] text-neutral-600 dark:text-neutral-400">
+              <span>{copy.modStickyBetweenLabel}:</span>
+              <input
+                type="number"
+                min={2}
+                max={25}
+                value={stickyBetween}
+                onChange={(e) => setStickyBetween(e.target.value)}
+                className="w-16 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 font-mono text-xs text-neutral-950 tabular-nums focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+              />
+            </label>
+
+            <PhysicalButton
+              type="submit"
+              disabled={busyAction !== null || !stickyChannelId || !stickyContent.trim()}
+              className="btn-keycap-primary min-h-[36px] cursor-pointer gap-1.5 px-4 py-1.5 font-mono text-[10px] font-medium tracking-wider whitespace-nowrap uppercase"
+            >
+              <Pin className="relative z-10 h-3 w-3" />
+              <span className="relative z-10">{copy.modStickyPublishBtn}</span>
+            </PhysicalButton>
+          </div>
+        </form>
+
+        {stickyMessages.length > 0 ? (
+          <ul className="divide-y divide-neutral-200 rounded-[3px] border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+            {stickyMessages.map((sticky) => (
+              <li
+                key={sticky.id}
+                className="flex flex-col gap-2 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-neutral-950 dark:text-white">
+                      #{sticky.channelName}
+                    </span>
+                    <span className="font-mono text-[10px] text-neutral-700 dark:text-neutral-300">
+                      {sticky.title}
+                    </span>
+                    <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                      · {copy.modStickyRepostsLabel(sticky.repostCount)} · every {sticky.minMessagesBetween}
+                    </span>
+                  </div>
+                  <p dir="auto" className="truncate text-xs text-neutral-600 dark:text-neutral-300">
+                    {sticky.content}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `sticky-force-${sticky.id}`,
+                        '/api/mod/bot/sticky/run',
+                        'POST',
+                        { forceId: sticky.id },
+                        `#${sticky.channelName} — ${copy.modStickyRefreshNowBtn}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className="btn-keycap cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                    title={copy.modStickyRefreshNowBtn}
+                  >
+                    <Play className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `sticky-toggle-${sticky.id}`,
+                        `/api/mod/bot/sticky/${encodeURIComponent(sticky.id)}/toggle`,
+                        'POST',
+                        {},
+                        `#${sticky.channelName} — ${!sticky.enabled ? copy.graphicsValueOn : copy.graphicsValueOff}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className={`cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase ${
+                      sticky.enabled ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Power className="h-3 w-3" />
+                    <span>{sticky.enabled ? copy.graphicsValueOn : copy.graphicsValueOff}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void executeModRequest(
+                        `sticky-del-${sticky.id}`,
+                        `/api/mod/bot/sticky/${encodeURIComponent(sticky.id)}`,
+                        'DELETE',
+                        {},
+                        `#${sticky.channelName} — ${copy.modDispatchDeleteBtn}`,
+                        false,
+                        false,
+                      )
+                    }
+                    className="btn-keycap-danger cursor-pointer gap-1 px-2.5 py-1 font-mono text-[9.5px] tracking-wider whitespace-nowrap uppercase"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-[3px] border border-neutral-200 px-4 py-5 text-center text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+            {copy.modStickyEmpty}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

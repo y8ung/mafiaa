@@ -1,4 +1,5 @@
 export type SoundVolumeLevel = 'quiet' | 'standard' | 'rich';
+export type AmbientSoundMode = 'off' | 'vinyl' | 'rain' | 'hearth';
 
 const VOLUME_GAINS: Record<SoundVolumeLevel, number> = {
   quiet: 0.42,
@@ -12,8 +13,14 @@ class ArchivalSoundEngine {
   private outputGainNode: GainNode | null = null;
   private reverbSend: AudioNode | null = null;
   private paperBuffer: AudioBuffer | null = null;
+  private ambientBuffer: AudioBuffer | null = null;
   private muted = false;
   private volumeLevel: SoundVolumeLevel = 'standard';
+  private ambientMode: AmbientSoundMode = 'off';
+  private ambientLoopStarted = false;
+  private ambientGain: GainNode | null = null;
+  private ambientLowpass: BiquadFilterNode | null = null;
+  private ambientHighpass: BiquadFilterNode | null = null;
   private lastHoverAt = 0;
   private lastKeyAt = 0;
   private lastSlideSoundAt = 0;
@@ -35,9 +42,16 @@ class ArchivalSoundEngine {
       if (savedVol === 'quiet' || savedVol === 'standard' || savedVol === 'rich') {
         this.volumeLevel = savedVol;
       }
+      const savedAmbient = window.localStorage.getItem('mafia-sound-ambient');
+      if (savedAmbient === 'vinyl' || savedAmbient === 'rain' || savedAmbient === 'hearth') {
+        this.ambientMode = savedAmbient;
+      }
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           this.silenceMotionBed();
+          this.syncAmbientGain(true);
+        } else {
+          this.syncAmbientGain(false);
         }
       });
     }
@@ -54,7 +68,13 @@ class ArchivalSoundEngine {
     }
     if (muted) {
       this.silenceMotionBed();
+    } else if (this.ambientMode !== 'off') {
+      const graph = this.ensureGraph();
+      if (graph) {
+        this.ensureAmbientBed(graph.ctx, graph.dry, graph.wet);
+      }
     }
+    this.syncAmbientGain(muted);
   }
 
   public getVolumeLevel(): SoundVolumeLevel {
@@ -71,12 +91,127 @@ class ArchivalSoundEngine {
     }
   }
 
+  public getAmbientMode(): AmbientSoundMode {
+    return this.ambientMode;
+  }
+
+  public setAmbientMode(mode: AmbientSoundMode): void {
+    this.ambientMode = mode;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('mafia-sound-ambient', mode);
+    }
+    if (mode !== 'off' && !this.muted) {
+      const graph = this.ensureGraph();
+      if (graph) {
+        this.ensureAmbientBed(graph.ctx, graph.dry, graph.wet);
+      }
+    }
+    this.syncAmbientGain(false);
+  }
+
   /** Unlock / wake AudioContext on first user gesture so continuous motion audio works cleanly */
   public unlock(): void {
     if (this.muted) return;
     const graph = this.ensureGraph();
     if (graph) {
       this.ensureMotionBed(graph.ctx, graph.dry, graph.wet);
+      if (this.ambientMode !== 'off') {
+        this.ensureAmbientBed(graph.ctx, graph.dry, graph.wet);
+        this.syncAmbientGain(false);
+      }
+    }
+  }
+
+  private getAmbienceBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.ambientBuffer && this.ambientBuffer.sampleRate === ctx.sampleRate) {
+      return this.ambientBuffer;
+    }
+    const length = Math.floor(ctx.sampleRate * 4);
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let b0 = 0;
+      let b1 = 0;
+      let b2 = 0;
+      let brown = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + white * 0.099046;
+        b1 = 0.963 * b1 + white * 0.2965164;
+        b2 = 0.57 * b2 + white * 1.0526913;
+        const pink = (b0 + b1 + b2 + white * 0.1848) * 0.14;
+        brown = (brown + 0.025 * white) / 1.025;
+        const crackle = Math.random() > 0.9988 ? (Math.random() * 2 - 1) * 0.34 : 0;
+        data[i] = Math.max(-1, Math.min(1, pink * 0.55 + brown * 1.45 + crackle));
+      }
+      const fade = Math.min(2048, Math.floor(length / 8));
+      for (let i = 0; i < fade; i++) {
+        const k = i / fade;
+        const tailIdx = length - fade + i;
+        const blended = data[i] * k + data[tailIdx] * (1 - k);
+        data[i] = blended;
+        data[tailIdx] = blended;
+      }
+    }
+    this.ambientBuffer = buffer;
+    return buffer;
+  }
+
+  private ensureAmbientBed(ctx: AudioContext, dry: AudioNode, wet: AudioNode): void {
+    if (this.ambientLoopStarted) return;
+    this.ambientLoopStarted = true;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = this.getAmbienceBuffer(ctx);
+      src.loop = true;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(140, ctx.currentTime);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1600, ctx.currentTime);
+      lp.Q.setValueAtTime(0.65, ctx.currentTime);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(gain);
+      gain.connect(dry);
+      gain.connect(wet);
+      src.start(0);
+
+      this.ambientHighpass = hp;
+      this.ambientLowpass = lp;
+      this.ambientGain = gain;
+    } catch {
+      this.ambientLoopStarted = false;
+    }
+  }
+
+  private syncAmbientGain(forceSilence: boolean): void {
+    if (!this.ctx || !this.ambientGain) return;
+    const t = this.ctx.currentTime;
+    const hidden = typeof document !== 'undefined' && document.hidden;
+    if (forceSilence || hidden || this.muted || this.ambientMode === 'off') {
+      this.ambientGain.gain.setTargetAtTime(0.0001, t, 0.14);
+      return;
+    }
+    if (this.ambientMode === 'vinyl') {
+      this.ambientHighpass?.frequency.setTargetAtTime(240, t, 0.12);
+      this.ambientLowpass?.frequency.setTargetAtTime(2200, t, 0.12);
+      this.ambientGain.gain.setTargetAtTime(0.045, t, 0.2);
+    } else if (this.ambientMode === 'hearth') {
+      this.ambientHighpass?.frequency.setTargetAtTime(68, t, 0.15);
+      this.ambientLowpass?.frequency.setTargetAtTime(640, t, 0.15);
+      this.ambientGain.gain.setTargetAtTime(0.086, t, 0.26);
+    } else {
+      this.ambientHighpass?.frequency.setTargetAtTime(110, t, 0.12);
+      this.ambientLowpass?.frequency.setTargetAtTime(1150, t, 0.12);
+      this.ambientGain.gain.setTargetAtTime(0.068, t, 0.25);
     }
   }
 
@@ -1602,6 +1737,105 @@ class ArchivalSoundEngine {
     this.playWoodKnock(ctx, dry, wet, t, 200, 0.06, 0.5, -0.2);
     this.playFeltNote(ctx, dry, wet, 392.0, t + 0.01, 0.36, 0.032, -0.2);
     this.playFeltNote(ctx, dry, wet, 587.33, t + 0.055, 0.42, 0.026, -0.2);
+  }
+
+  /** Mechanical pocket chronometer balance-wheel tick / tock */
+  public playChronometerTick(isTock: boolean, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, isTock ? 420 : 495, 0.028, 0.65, panX);
+    this.playBrassResonance(ctx, dry, wet, isTock ? 2480 : 2920, t, 0.036, 0.009, panX);
+  }
+
+  /** Tactile brass crown button press for chronometer start/pause/reset */
+  public playChronometerToggle(started: boolean, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, started ? 330 : 240, 0.08, 0.72, panX);
+    this.playBrassResonance(ctx, dry, wet, started ? 1860 : 1240, t + 0.004, 0.14, 0.014, panX);
+  }
+
+  /** Crisp index-drawer latch when opening the archival command palette */
+  public playPaletteOpen(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, 260, 0.055, 0.62);
+    this.playBrassResonance(ctx, dry, wet, 1520, t + 0.005, 0.11, 0.01);
+  }
+
+  /** Multi-bounce weighted ivory & brass syndicate die roll on oak blotter */
+  public playDiceRoll(panX = 0.25): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    const taps = [
+      { offset: 0, pitch: 440, gain: 0.085, ring: 1480, panOffset: -0.06 },
+      { offset: 0.09, pitch: 380, gain: 0.095, ring: 1320, panOffset: 0.04 },
+      { offset: 0.19, pitch: 495, gain: 0.072, ring: 1620, panOffset: -0.02 },
+      { offset: 0.295, pitch: 315, gain: 0.055, ring: 1180, panOffset: 0.03 },
+      { offset: 0.39, pitch: 540, gain: 0.032, ring: 1740, panOffset: 0 },
+    ];
+    for (const tap of taps) {
+      const p = Math.max(-0.9, Math.min(0.9, panX + tap.panOffset));
+      this.playWoodKnock(ctx, dry, wet, t + tap.offset, tap.pitch, tap.gain, 0.85, p);
+      this.playBrassResonance(ctx, dry, wet, tap.ring, t + tap.offset + 0.002, 0.075, tap.gain * 0.14, p);
+    }
+    this.playFeltNote(ctx, dry, wet, 587.33, t + 0.42, 0.24, 0.022, panX);
+  }
+
+  /** Heavy brass & ebony seal stamp plunge onto warm wax and desk blotter */
+  public playDeskStampPress(panX = 0.05, styleIdx = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    const basePitch = 94 + (styleIdx % 3) * 14;
+    // Heavy desk blotter thump
+    this.playWoodKnock(ctx, dry, wet, t, basePitch, 0.19, 0.72, panX);
+    // Warm wax compression crisp crackle
+    const src = ctx.createBufferSource();
+    src.buffer = this.getPaperBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1180, t);
+    bp.Q.setValueAtTime(1.4, t);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, t);
+    nGain.gain.linearRampToValueAtTime(0.048, t + 0.012);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.connect(bp);
+    bp.connect(nGain);
+    this.routeWithPan(ctx, nGain, dry, wet, panX);
+    src.start(t, Math.random() * 0.6, 0.11);
+
+    // Brass handle spring-release snap + resonant seal ring
+    this.playWoodKnock(ctx, dry, wet, t + 0.075, 240 + (styleIdx % 3) * 28, 0.075, 0.75, panX);
+    this.playBrassResonance(ctx, dry, wet, 780 + (styleIdx % 3) * 110, t + 0.008, 0.26, 0.022, panX);
+    this.playFeltNote(ctx, dry, wet, 293.66 + (styleIdx % 3) * 32, t + 0.02, 0.34, 0.028, panX);
+  }
+
+  /** Clean desk foley audition cadence for Settings modal volume preview */
+  public playFoleyAudition(): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    this.ensureMotionBed(ctx, dry, wet);
+    const t = ctx.currentTime;
+
+    this.playWoodKnock(ctx, dry, wet, t, 220, 0.11, 0.75, -0.2);
+    this.playBrassResonance(ctx, dry, wet, 1174.66, t + 0.09, 0.42, 0.024, 0);
+    this.playFeltNote(ctx, dry, wet, 587.33, t + 0.18, 0.46, 0.032, 0.2);
   }
 }
 
