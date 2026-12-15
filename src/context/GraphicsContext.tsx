@@ -29,6 +29,8 @@ export interface DeskInstrumentsSettings {
   chronometer: boolean;
   die: boolean;
   stamp: boolean;
+  focusTimer: boolean;
+  scratchpad: boolean;
 }
 
 export const DEFAULT_DESK_INSTRUMENTS: DeskInstrumentsSettings = {
@@ -38,6 +40,8 @@ export const DEFAULT_DESK_INSTRUMENTS: DeskInstrumentsSettings = {
   chronometer: false,
   die: false,
   stamp: false,
+  focusTimer: false,
+  scratchpad: false,
 };
 
 interface GraphicsContextValue {
@@ -172,6 +176,8 @@ function readStoredDeskInstruments(): DeskInstrumentsSettings {
       chronometer: parsed.chronometer === true,
       die: parsed.die === true,
       stamp: parsed.stamp === true,
+      focusTimer: parsed.focusTimer === true,
+      scratchpad: parsed.scratchpad === true,
     };
   } catch {
   }
@@ -244,6 +250,8 @@ export function GraphicsProvider({ children }: { children: ReactNode }) {
       chronometer: enabled,
       die: enabled,
       stamp: enabled,
+      focusTimer: enabled,
+      scratchpad: enabled,
     });
   }, []);
 

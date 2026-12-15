@@ -7,6 +7,8 @@ import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DeskBrassDie } from './components/DeskBrassDie';
 import { DeskChronometer } from './components/DeskChronometer';
 import { DeskCompass } from './components/DeskCompass';
+import { DeskFocusTimer } from './components/DeskFocusTimer';
+import { DeskScratchpad } from './components/DeskScratchpad';
 import { DeskServiceBell } from './components/DeskServiceBell';
 import { DeskSyndicateCoin } from './components/DeskSyndicateCoin';
 import { DeskWaxStamp } from './components/DeskWaxStamp';
@@ -581,6 +583,8 @@ function AppContent() {
           {deskInstruments.chronometer && <DeskChronometer lang={lang} isScrollOpen={isOpen} />}
           {deskInstruments.die && <DeskBrassDie lang={lang} isScrollOpen={isOpen} />}
           {deskInstruments.stamp && <DeskWaxStamp lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.focusTimer && <DeskFocusTimer lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.scratchpad && <DeskScratchpad lang={lang} isScrollOpen={isOpen} />}
         </main>
 
         <OwnerAuthModal

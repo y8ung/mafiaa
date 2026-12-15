@@ -727,6 +727,71 @@ interface CopyBundle {
   modPrunePreviewResult: (count: number, days: number) => string;
   modPruneExecuteBtn: string;
   modPruneConfirmBtn: (count: number | null) => string;
+  // Normal Member Features: My Pass, Honors Ledger, Squads, Trivia, Focus Timer & Notepad
+  claimMeBtnLabel: string;
+  claimedYouLabel: string;
+  myPassBtnLabel: string;
+  unclaimMeLabel: string;
+  honorProgressHeading: string;
+  honorUnlockedLabel: string;
+  honorLockedCouncilHint: string;
+  honorLockedLiveVoiceHint: string;
+  honorTenureRule: (days: number, target: number) => string;
+  honorVoiceRule: (mins: number, target: number) => string;
+  honorMsgsRule: (msgs: number, target: number) => string;
+  chronicleHonorsHeading: string;
+  chronicleHonorsSubheading: string;
+  honorDescHighCouncil: string;
+  honorDescVeteran: string;
+  honorDescVoiceSentinel: string;
+  honorDescGrandOrator: string;
+  honorDescLiveVoice: string;
+  honorHoldersLabel: string;
+  squadsBtnLabel: string;
+  squadsModalTitle: string;
+  squadsModalSubheading: string;
+  squadsPoolLabel: string;
+  squadsPoolVoice: string;
+  squadsPoolOnline: string;
+  squadsPoolPinned: string;
+  squadsPoolFiltered: string;
+  squadsModeTeams: string;
+  squadsModeOrder: string;
+  squadsTeamsCountLabel: string;
+  squadsBalanceSkillLabel: string;
+  squadsShuffleBtn: string;
+  squadsCopyDiscordBtn: string;
+  squadsTeamTitle: (num: number) => string;
+  squadsCaptainLabel: string;
+  squadsPoolEmpty: string;
+  squadsSelectAllBtn: string;
+  squadsClearPoolBtn: string;
+  squadsSelectedCount: (selected: number, total: number) => string;
+  triviaBtnLabel: string;
+  triviaModalTitle: string;
+  triviaModalSubheading: string;
+  triviaScoreLabel: string;
+  triviaStreakLabel: string;
+  triviaBestLabel: string;
+  triviaRevealAvatarBtn: string;
+  triviaCorrectFeedback: string;
+  triviaWrongFeedback: (name: string) => string;
+  triviaNextBtn: string;
+  triviaClueRank: string;
+  triviaClueJoined: string;
+  triviaClueHonors: string;
+  triviaClueActivity: string;
+  triviaNoBioHint: string;
+  deskInstrumentFocusTimerName: string;
+  deskInstrumentFocusTimerDesc: string;
+  deskFocusTimerLabel: string;
+  deskFocusTimerHint: string;
+  deskFocusDoneBadge: string;
+  deskInstrumentScratchpadName: string;
+  deskInstrumentScratchpadDesc: string;
+  deskScratchpadLabel: string;
+  deskScratchpadPlaceholder: string;
+  deskScratchpadClearLabel: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -1539,6 +1604,70 @@ const COPY: Record<Language, CopyBundle> = {
     modPruneExecuteBtn: 'Prune Inactive',
     modPruneConfirmBtn: (count) =>
       count !== null ? `Confirm Prune (${count})` : 'Confirm Prune Now',
+    claimMeBtnLabel: 'This is Me',
+    claimedYouLabel: 'You',
+    myPassBtnLabel: 'My Pass',
+    unclaimMeLabel: 'Clear Profile',
+    honorProgressHeading: 'Honor Unlock Progress',
+    honorUnlockedLabel: 'Unlocked',
+    honorLockedCouncilHint: 'Granted to senior command (Rank 1–2)',
+    honorLockedLiveVoiceHint: 'Join any voice room to light up',
+    honorTenureRule: (days, target) => `Tenure ${days} / ${target} days`,
+    honorVoiceRule: (mins, target) => `Voice ${mins} / ${target} mins`,
+    honorMsgsRule: (msgs, target) => `Messages ${msgs.toLocaleString()} / ${target.toLocaleString()}`,
+    chronicleHonorsHeading: 'Family Honors & Distinctions',
+    chronicleHonorsSubheading: 'Archival honors earned automatically through tenure, voice time, and conversation.',
+    honorDescHighCouncil: 'Held by the top 2 command ranks in the family hierarchy.',
+    honorDescVeteran: '180+ days since joining the official Discord server.',
+    honorDescVoiceSentinel: '600+ recorded minutes (10+ hours) spent in voice rooms.',
+    honorDescGrandOrator: '500+ total recorded messages across text channels.',
+    honorDescLiveVoice: 'Currently connected inside a live Discord voice room.',
+    honorHoldersLabel: 'Current Holders',
+    squadsBtnLabel: 'Squads',
+    squadsModalTitle: 'Squad & Lobby Randomizer',
+    squadsModalSubheading: 'Split active members into balanced squads or roll a fair game-night turn order.',
+    squadsPoolLabel: 'Member Pool',
+    squadsPoolVoice: 'In Voice',
+    squadsPoolOnline: 'Online',
+    squadsPoolPinned: 'Pinned',
+    squadsPoolFiltered: 'Filtered List',
+    squadsModeTeams: 'Split Squads',
+    squadsModeOrder: 'Turn Order',
+    squadsTeamsCountLabel: 'Teams',
+    squadsBalanceSkillLabel: 'Balance by activity',
+    squadsShuffleBtn: 'Shuffle & Draft',
+    squadsCopyDiscordBtn: 'Copy for Discord',
+    squadsTeamTitle: (num) => `Squad ${String(num).padStart(2, '0')}`,
+    squadsCaptainLabel: 'Captain',
+    squadsPoolEmpty: 'Pick at least 2 members to form squads or roll turn order.',
+    squadsSelectAllBtn: 'All',
+    squadsClearPoolBtn: 'Clear',
+    squadsSelectedCount: (selected, total) => `${selected} / ${total} selected`,
+    triviaBtnLabel: 'Trivia',
+    triviaModalTitle: 'Who in the Family?',
+    triviaModalSubheading: 'Guess the sworn member from rank, induction year, tenure, and activity clues.',
+    triviaScoreLabel: 'Score',
+    triviaStreakLabel: 'Streak',
+    triviaBestLabel: 'Best',
+    triviaRevealAvatarBtn: 'Peek Portrait',
+    triviaCorrectFeedback: 'Verified Match!',
+    triviaWrongFeedback: (name) => `Correct match: ${name}`,
+    triviaNextBtn: 'Next Dossier',
+    triviaClueRank: 'Primary Rank',
+    triviaClueJoined: 'Joined Server',
+    triviaClueHonors: 'Honors',
+    triviaClueActivity: 'Activity Record',
+    triviaNoBioHint: 'No custom bio recorded',
+    deskInstrumentFocusTimerName: 'Focus & Study Timer',
+    deskInstrumentFocusTimerDesc: 'Draggable 25m / 10m / 5m countdown timer that chimes when time completes.',
+    deskFocusTimerLabel: 'Archival Focus Timer',
+    deskFocusTimerHint: 'Pick 25m / 10m / 5m, press play, or drag across desk',
+    deskFocusDoneBadge: 'Time Up',
+    deskInstrumentScratchpadName: 'Archival Field Notepad',
+    deskInstrumentScratchpadDesc: 'Collapsible draggable desk pad saved locally for game scores, lobby codes, and notes.',
+    deskScratchpadLabel: 'Field Notepad',
+    deskScratchpadPlaceholder: 'Jot lobby codes, scores, or reminders…',
+    deskScratchpadClearLabel: 'Clear',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -2347,6 +2476,70 @@ const COPY: Record<Language, CopyBundle> = {
     modPruneExecuteBtn: 'تصفية الخاملين',
     modPruneConfirmBtn: (count) =>
       count !== null ? `تأكيد طرد (${count}) عضو` : 'تأكيد تنفيذ التصفية',
+    claimMeBtnLabel: 'هذا أنا',
+    claimedYouLabel: 'أنت',
+    myPassBtnLabel: 'بطاقتي',
+    unclaimMeLabel: 'إلغاء تحديدي',
+    honorProgressHeading: 'تقدّم الأوسمة والشارات',
+    honorUnlockedLabel: 'مفتوح',
+    honorLockedCouncilHint: 'تُمنح لرتب القيادة العليا (الرتب ١–٢)',
+    honorLockedLiveVoiceHint: 'ادخل أي روم صوتي لتفعيلها',
+    honorTenureRule: (days, target) => `الأقدمية ${days} / ${target} يوم`,
+    honorVoiceRule: (mins, target) => `الفويس ${mins} / ${target} دقيقة`,
+    honorMsgsRule: (msgs, target) => `الرسائل ${msgs.toLocaleString()} / ${target.toLocaleString()}`,
+    chronicleHonorsHeading: 'دليل أوسمة وشرف العائلة',
+    chronicleHonorsSubheading: 'أوسمة تمنح تلقائياً بحسب مدة العضوية وساعات الفويس والرسائل النشطة.',
+    honorDescHighCouncil: 'تُمنح لأعلى رتبتين في سلم القيادة بالعائلة.',
+    honorDescVeteran: 'إتمام ١٨٠ يوماً فأكثر منذ الانضمام لسيرفر ديسكورد.',
+    honorDescVoiceSentinel: 'قضاء ٦٠٠ دقيقة (١٠ ساعات) فأكثر داخل الرومات الصوتية.',
+    honorDescGrandOrator: 'إرسال ٥٠٠ رسالة مسجلة فأكثر في القنوات النصية.',
+    honorDescLiveVoice: 'متصل حالياً داخل أحد الرومات الصوتية مباشرة.',
+    honorHoldersLabel: 'أبرز الحاملين',
+    squadsBtnLabel: 'توزيع فرق',
+    squadsModalTitle: 'منظّم الفرق واللوبي العشوائي',
+    squadsModalSubheading: 'وزّع الأعضاء المتصلين أو المختارين إلى فرق متوازنة أو اسحب ترتيب أدوار اللعب.',
+    squadsPoolLabel: 'قائمة الأعضاء',
+    squadsPoolVoice: 'في الفويس',
+    squadsPoolOnline: 'المتصلون',
+    squadsPoolPinned: 'المثبّتون',
+    squadsPoolFiltered: 'القائمة الحالية',
+    squadsModeTeams: 'تقسيم فرق',
+    squadsModeOrder: 'ترتيب الأدوار',
+    squadsTeamsCountLabel: 'عدد الفرق',
+    squadsBalanceSkillLabel: 'موازنة حسب النشاط',
+    squadsShuffleBtn: 'سحب وتوزيع',
+    squadsCopyDiscordBtn: 'نسخ منشن الديسكورد',
+    squadsTeamTitle: (num) => `الفريق ${String(num).padStart(2, '0')}`,
+    squadsCaptainLabel: 'القائد',
+    squadsPoolEmpty: 'اختر عضوين على الأقل لتشكيل الفرق أو ترتيب الأدوار.',
+    squadsSelectAllBtn: 'الكل',
+    squadsClearPoolBtn: 'مسح',
+    squadsSelectedCount: (selected, total) => `تم اختيار ${selected} من ${total}`,
+    triviaBtnLabel: 'تحدّي الأعضاء',
+    triviaModalTitle: 'خمّن من هو العضو؟',
+    triviaModalSubheading: 'استنتج هوية العضو من الرتبة وسنة الانضمام ومدة العضوية وتلميحات التفاعل.',
+    triviaScoreLabel: 'النقاط',
+    triviaStreakLabel: 'التتابع',
+    triviaBestLabel: 'أفضل تتابع',
+    triviaRevealAvatarBtn: 'كشف الصورة',
+    triviaCorrectFeedback: 'إجابة صحيحة!',
+    triviaWrongFeedback: (name) => `العضو الصحيح: ${name}`,
+    triviaNextBtn: 'السؤال التالي',
+    triviaClueRank: 'الرتبة الرئيسية',
+    triviaClueJoined: 'تاريخ الانضمام',
+    triviaClueHonors: 'الأوسمة',
+    triviaClueActivity: 'سجل النشاط',
+    triviaNoBioHint: 'لا توجد نبذة مسجلة',
+    deskInstrumentFocusTimerName: 'مؤقت التركيز (Pomodoro)',
+    deskInstrumentFocusTimerDesc: 'مؤقت عد تنازلي قابل للسحب (٢٥ / ١٠ / ٥ د) يرن عند الانتهاء.',
+    deskFocusTimerLabel: 'مؤقت التركيز الأرشيفي',
+    deskFocusTimerHint: 'اختر ٢٥ / ١٠ / ٥ دقائق واضغط تشغيل أو اسحب المؤقت',
+    deskFocusDoneBadge: 'انتهى الوقت',
+    deskInstrumentScratchpadName: 'مفكرة المكتب السريعة',
+    deskInstrumentScratchpadDesc: 'مفكرة قابلة للطيّ والسحب تحفظ الملاحظات وأرقام اللوبي محلياً.',
+    deskScratchpadLabel: 'المفكرة السريعة',
+    deskScratchpadPlaceholder: 'دوّن أكواد اللوبي أو نقاط اللعب أو تذكيراتك…',
+    deskScratchpadClearLabel: 'مسح',
   },
 };
 

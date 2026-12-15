@@ -8,7 +8,7 @@ import {
   useReducedMotion,
   useSpring,
 } from 'motion/react';
-import { Check, Copy, Download, X } from 'lucide-react';
+import { Check, Copy, Download, UserCheck, X } from 'lucide-react';
 import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
@@ -22,6 +22,8 @@ interface MemberCredentialModalProps {
   member: SyndicateMember | null;
   lang: Language;
   guildName?: string;
+  claimedMemberId?: string | null;
+  onToggleClaimSelf?: (memberId: string) => void;
   onClose: () => void;
 }
 
@@ -64,6 +66,8 @@ export function MemberCredentialModal({
   member,
   lang,
   guildName = 'Mafia Family',
+  claimedMemberId = null,
+  onToggleClaimSelf,
   onClose,
 }: MemberCredentialModalProps) {
   const copy = getCopy(lang);
@@ -124,6 +128,10 @@ export function MemberCredentialModal({
 
   useEffect(() => {
     if (!member) return;
+    const html = document.documentElement;
+    const body = document.body;
+    html.classList.add('overflow-hidden');
+    body.classList.add('overflow-hidden');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -132,7 +140,11 @@ export function MemberCredentialModal({
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
+    return () => {
+      html.classList.remove('overflow-hidden');
+      body.classList.remove('overflow-hidden');
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
   }, [member, onClose]);
 
   if (typeof document === 'undefined') return null;
@@ -399,7 +411,8 @@ export function MemberCredentialModal({
             soundEngine.playDrawerShift(false);
             onClose();
           }}
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs sm:p-6"
+          onWheel={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[80] flex items-center justify-center overflow-hidden overscroll-contain bg-black/65 p-3 backdrop-blur-xs sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={copy.credentialTitle}
@@ -410,7 +423,8 @@ export function MemberCredentialModal({
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl rounded-xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
+            onWheel={(e) => e.stopPropagation()}
+            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
           >
             {/* Modal Toolbar */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-300/80 pb-3 dark:border-neutral-800">
@@ -676,45 +690,116 @@ export function MemberCredentialModal({
                   />
                 </motion.button>
               </div>
+              {/* Honor Unlock Progress Ledger */}
+              <div className="mt-4 border-t border-current/15 pt-3.5">
+                <p className="mb-2.5 font-mono text-[9.5px] tracking-[0.14em] uppercase opacity-65">
+                  {copy.honorProgressHeading}
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {(
+                    [
+                      {
+                        label: copy.honorVeteran,
+                        rule: copy.honorTenureRule(tenureDays, 180),
+                        pct: Math.min(100, Math.round((tenureDays / 180) * 100)),
+                        done: tenureDays >= 180,
+                      },
+                      {
+                        label: copy.honorVoiceSentinel,
+                        rule: copy.honorVoiceRule(totalVoiceMins, 600),
+                        pct: Math.min(100, Math.round((totalVoiceMins / 600) * 100)),
+                        done: totalVoiceMins >= 600,
+                      },
+                      {
+                        label: copy.honorGrandOrator,
+                        rule: copy.honorMsgsRule(totalMsgs, 500),
+                        pct: Math.min(100, Math.round((totalMsgs / 500) * 100)),
+                        done: totalMsgs >= 500,
+                      },
+                    ] as const
+                  ).map((track) => (
+                    <div key={track.label} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-2 font-mono text-[10px]">
+                        <span className="truncate font-semibold">{track.label}</span>
+                        <span className="shrink-0 tabular-nums opacity-75">
+                          {track.done ? copy.honorUnlockedLabel : `${track.pct}%`}
+                        </span>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded-[1px] bg-current/15">
+                        <div
+                          style={{ width: `${track.pct}%` }}
+                          className="h-full bg-current transition-[width] duration-300"
+                        />
+                      </div>
+                      <p className="font-mono text-[9.5px] tabular-nums opacity-65">{track.rule}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </motion.div>
 
             {/* Modal Actions */}
-            <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
-              <PhysicalButton
-                onClick={() => void handleCopySummary()}
-                magneticStrength={2}
-                tiltStrength={6}
-                hapticMs={7}
-                soundMode="none"
-                className="btn-keycap min-h-[40px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] tracking-wider uppercase"
-              >
-                {copiedSummary ? (
-                  <>
-                    <Check className="relative z-10 h-3.5 w-3.5" />
-                    <span className="relative z-10">{copy.copiedLabel}</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="relative z-10 h-3.5 w-3.5" />
-                    <span className="relative z-10">{copy.credentialCopySummary}</span>
-                  </>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+              <div>
+                {onToggleClaimSelf && (
+                  <PhysicalButton
+                    onClick={() => {
+                      triggerHaptic(8);
+                      soundEngine.playPinLatch(claimedMemberId !== member.id);
+                      onToggleClaimSelf(member.id);
+                    }}
+                    magneticStrength={2}
+                    tiltStrength={6}
+                    soundMode="none"
+                    className={`min-h-[40px] cursor-pointer gap-2 px-3.5 py-2 font-mono text-[11px] tracking-wider uppercase ${
+                      claimedMemberId === member.id ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <UserCheck className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">
+                      {claimedMemberId === member.id ? copy.unclaimMeLabel : copy.claimMeBtnLabel}
+                    </span>
+                  </PhysicalButton>
                 )}
-              </PhysicalButton>
+              </div>
 
-              <PhysicalButton
-                onClick={() => void handleDownloadPng()}
-                disabled={isDownloading}
-                magneticStrength={2.5}
-                tiltStrength={6}
-                hapticMs={10}
-                soundMode="none"
-                className="btn-keycap-primary min-h-[40px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] font-medium tracking-wider uppercase"
-              >
-                <Download className="relative z-10 h-3.5 w-3.5" />
-                <span className="relative z-10">
-                  {isDownloading ? copy.credentialDownloading : copy.credentialDownloadPng}
-                </span>
-              </PhysicalButton>
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <PhysicalButton
+                  onClick={() => void handleCopySummary()}
+                  magneticStrength={2}
+                  tiltStrength={6}
+                  hapticMs={7}
+                  soundMode="none"
+                  className="btn-keycap min-h-[40px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] tracking-wider uppercase"
+                >
+                  {copiedSummary ? (
+                    <>
+                      <Check className="relative z-10 h-3.5 w-3.5" />
+                      <span className="relative z-10">{copy.copiedLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="relative z-10 h-3.5 w-3.5" />
+                      <span className="relative z-10">{copy.credentialCopySummary}</span>
+                    </>
+                  )}
+                </PhysicalButton>
+
+                <PhysicalButton
+                  onClick={() => void handleDownloadPng()}
+                  disabled={isDownloading}
+                  magneticStrength={2.5}
+                  tiltStrength={6}
+                  hapticMs={10}
+                  soundMode="none"
+                  className="btn-keycap-primary min-h-[40px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] font-medium tracking-wider uppercase"
+                >
+                  <Download className="relative z-10 h-3.5 w-3.5" />
+                  <span className="relative z-10">
+                    {isDownloading ? copy.credentialDownloading : copy.credentialDownloadPng}
+                  </span>
+                </PhysicalButton>
+              </div>
             </div>
           </motion.div>
         </motion.div>

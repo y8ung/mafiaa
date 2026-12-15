@@ -9,6 +9,8 @@ import {
   Compass,
   Cpu,
   Dices,
+  FileText,
+  Hourglass,
   Laptop,
   Monitor,
   Radio,
@@ -271,7 +273,9 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                         deskInstruments.coin &&
                         deskInstruments.chronometer &&
                         deskInstruments.die &&
-                        deskInstruments.stamp;
+                        deskInstruments.stamp &&
+                        deskInstruments.focusTimer &&
+                        deskInstruments.scratchpad;
                       const next = !allEnabled;
                       triggerHaptic(6);
                       soundEngine.playToggleSwitch(next);
@@ -284,7 +288,9 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                     deskInstruments.coin &&
                     deskInstruments.chronometer &&
                     deskInstruments.die &&
-                    deskInstruments.stamp
+                    deskInstruments.stamp &&
+                    deskInstruments.focusTimer &&
+                    deskInstruments.scratchpad
                       ? copy.deskInstrumentsDisableAll
                       : copy.deskInstrumentsEnableAll}
                   </button>
@@ -328,6 +334,18 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                         title: copy.deskInstrumentStampName,
                         desc: copy.deskInstrumentStampDesc,
                         icon: Stamp,
+                      },
+                      {
+                        key: 'focusTimer',
+                        title: copy.deskInstrumentFocusTimerName,
+                        desc: copy.deskInstrumentFocusTimerDesc,
+                        icon: Hourglass,
+                      },
+                      {
+                        key: 'scratchpad',
+                        title: copy.deskInstrumentScratchpadName,
+                        desc: copy.deskInstrumentScratchpadDesc,
+                        icon: FileText,
                       },
                     ] as Array<{
                       key: keyof DeskInstrumentsSettings;

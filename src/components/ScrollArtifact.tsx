@@ -35,6 +35,9 @@ import {
   Shield,
   Shuffle,
   SlidersHorizontal,
+  Sparkles,
+  UserCheck,
+  Users,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -56,9 +59,11 @@ import { ChroniclePanel } from './ChroniclePanel';
 import { DeskGuideModal } from './DeskGuideModal';
 import { MemberCompareModal } from './MemberCompareModal';
 import { MemberCredentialModal } from './MemberCredentialModal';
+import { MemberTriviaModal } from './MemberTriviaModal';
 import { ModerationPanel } from './ModerationPanel';
 import { PhysicalButton, PhysicalLink, triggerHaptic } from './PhysicalControl';
 import { RulesPanel } from './RulesPanel';
+import { SquadRandomizerModal } from './SquadRandomizerModal';
 import { TopActivePanel } from './TopActivePanel';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
@@ -315,6 +320,8 @@ interface RosterMemberRowProps {
   compareLabel: string;
   isComparePinned?: boolean;
   isPinned?: boolean;
+  isSelf?: boolean;
+  claimedYouLabel?: string;
   pinMemberLabel: string;
   unpinMemberLabel: string;
   onCopy: (member: SyndicateMember) => void;
@@ -359,6 +366,8 @@ function RosterMemberRow({
   compareLabel,
   isComparePinned = false,
   isPinned = false,
+  isSelf = false,
+  claimedYouLabel,
   pinMemberLabel,
   unpinMemberLabel,
   onCopy,
@@ -653,6 +662,11 @@ function RosterMemberRow({
                 >
                   {member.displayName}
                 </h2>
+                {isSelf && claimedYouLabel && (
+                  <span className="shrink-0 font-mono text-[9.5px] font-semibold tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-300">
+                    · {claimedYouLabel}
+                  </span>
+                )}
                 {isPinned && (
                   <Pin
                     aria-label={unpinMemberLabel}
@@ -1001,6 +1015,8 @@ function RosterGridCard({
   compareLabel,
   isComparePinned,
   isPinned,
+  isSelf = false,
+  claimedYouLabel,
   pinMemberLabel,
   unpinMemberLabel,
   onCopy,
@@ -1029,6 +1045,8 @@ function RosterGridCard({
   | 'compareLabel'
   | 'isComparePinned'
   | 'isPinned'
+  | 'isSelf'
+  | 'claimedYouLabel'
   | 'pinMemberLabel'
   | 'unpinMemberLabel'
   | 'onCopy'
@@ -1164,6 +1182,11 @@ function RosterGridCard({
                 >
                   {member.displayName}
                 </h2>
+                {isSelf && claimedYouLabel && (
+                  <span className="shrink-0 font-mono text-[9px] font-semibold tracking-[0.12em] text-neutral-600 uppercase dark:text-neutral-300">
+                    · {claimedYouLabel}
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[10.5px] text-neutral-600 dark:text-neutral-400">
                 <span dir="auto" className="uppercase text-neutral-900 dark:text-neutral-200">
@@ -1359,6 +1382,35 @@ export function ScrollArtifact({
   const [compareLeft, setCompareLeft] = useState<SyndicateMember | null>(null);
   const [compareRight, setCompareRight] = useState<SyndicateMember | null>(null);
   const [isDeskGuideOpen, setIsDeskGuideOpen] = useState(false);
+  const [isSquadModalOpen, setIsSquadModalOpen] = useState(false);
+  const [isTriviaModalOpen, setIsTriviaModalOpen] = useState(false);
+  const [claimedMemberId, setClaimedMemberId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const saved = window.localStorage.getItem('mafia-my-member-id');
+    return saved && /^\d{17,20}$/.test(saved) ? saved : null;
+  });
+
+  const claimedMember = useMemo(
+    () => (claimedMemberId ? members.find((m) => m.id === claimedMemberId) ?? null : null),
+    [claimedMemberId, members],
+  );
+
+  const toggleClaimSelf = (memberId: string) => {
+    setClaimedMemberId((prev) => {
+      const next = prev === memberId ? null : memberId;
+      if (typeof window !== 'undefined') {
+        try {
+          if (next) {
+            window.localStorage.setItem('mafia-my-member-id', next);
+          } else {
+            window.localStorage.removeItem('mafia-my-member-id');
+          }
+        } catch {
+        }
+      }
+      return next;
+    });
+  };
 
   const resolveHonorLabel = (id: HonorId): string => {
     switch (id) {
@@ -4864,6 +4916,51 @@ export function ScrollArtifact({
                               })}
                             </div>
 
+                            {claimedMember && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(7);
+                                  soundEngine.playCredentialStamp();
+                                  setCredentialMember(claimedMember);
+                                }}
+                                className="btn-keycap-primary min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                              >
+                                <UserCheck className="h-3 w-3" aria-hidden="true" />
+                                <span>{copy.myPassBtnLabel}</span>
+                              </button>
+                            )}
+
+                            {members.length >= 2 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6);
+                                  soundEngine.playDrawerShift(true);
+                                  setIsSquadModalOpen(true);
+                                }}
+                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                              >
+                                <Users className="h-3 w-3" aria-hidden="true" />
+                                <span>{copy.squadsBtnLabel}</span>
+                              </button>
+                            )}
+
+                            {members.length >= 4 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  triggerHaptic(6);
+                                  soundEngine.playDrawerShift(true);
+                                  setIsTriviaModalOpen(true);
+                                }}
+                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                              >
+                                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                                <span>{copy.triviaBtnLabel}</span>
+                              </button>
+                            )}
+
                             {filteredMembers.length > 1 && (
                               <button
                                 type="button"
@@ -5322,6 +5419,8 @@ export function ScrollArtifact({
                                         }
                                         isComparePinned={compareLeft?.id === member.id}
                                         isPinned={pinnedIds.includes(member.id)}
+                                        isSelf={claimedMemberId === member.id}
+                                        claimedYouLabel={copy.claimedYouLabel}
                                         pinMemberLabel={copy.pinMemberLabel}
                                         unpinMemberLabel={copy.unpinMemberLabel}
                                         onCopy={(m) => void handleCopyUsername(m)}
@@ -5380,6 +5479,8 @@ export function ScrollArtifact({
                               }
                               isComparePinned={compareLeft?.id === member.id}
                               isPinned={pinnedIds.includes(member.id)}
+                              isSelf={claimedMemberId === member.id}
+                              claimedYouLabel={copy.claimedYouLabel}
                               pinMemberLabel={copy.pinMemberLabel}
                               unpinMemberLabel={copy.unpinMemberLabel}
                               onCopy={(m) => void handleCopyUsername(m)}
@@ -5447,6 +5548,8 @@ export function ScrollArtifact({
                               }
                               isComparePinned={compareLeft?.id === member.id}
                               isPinned={pinnedIds.includes(member.id)}
+                              isSelf={claimedMemberId === member.id}
+                              claimedYouLabel={copy.claimedYouLabel}
                               pinMemberLabel={copy.pinMemberLabel}
                               unpinMemberLabel={copy.unpinMemberLabel}
                               onCopy={(m) => void handleCopyUsername(m)}
@@ -5895,6 +5998,8 @@ export function ScrollArtifact({
         member={credentialMember}
         lang={lang}
         guildName={guildName}
+        claimedMemberId={claimedMemberId}
+        onToggleClaimSelf={toggleClaimSelf}
         onClose={() => setCredentialMember(null)}
       />
       <MemberCompareModal
@@ -5912,6 +6017,21 @@ export function ScrollArtifact({
           setCompareLeft(null);
           setCompareRight(null);
         }}
+      />
+      <SquadRandomizerModal
+        open={isSquadModalOpen}
+        lang={lang}
+        members={members}
+        filteredMembers={filteredMembers}
+        pinnedIds={pinnedIds}
+        onClose={() => setIsSquadModalOpen(false)}
+      />
+      <MemberTriviaModal
+        open={isTriviaModalOpen}
+        lang={lang}
+        members={members}
+        onClose={() => setIsTriviaModalOpen(false)}
+        onInspectMember={(m) => setCredentialMember(m)}
       />
       <DeskGuideModal
         open={isDeskGuideOpen}

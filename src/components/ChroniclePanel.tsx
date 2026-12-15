@@ -4,6 +4,7 @@ import { Award, Check, Copy, Mic } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type { ActivityStats, SyndicateMember } from '../types/roster';
 import { formatVoiceDuration, formatVoiceHoursSummary } from '../utils/formatVoice';
+import { getMemberHonors, type HonorId } from '../utils/memberHonors';
 import { soundEngine } from '../utils/soundEngine';
 import { AnimatedCounter } from './AnimatedCounter';
 import { triggerHaptic } from './PhysicalControl';
@@ -153,6 +154,25 @@ export function ChroniclePanel({
       (sum, m) => sum + (m.messagesTotal ?? m.messagesMonth ?? m.messagesWeek ?? m.messagesToday ?? 0),
       0,
     );
+
+  const honorsHall = useMemo(() => {
+    const defs: Array<{ id: HonorId; title: string; desc: string }> = [
+      { id: 'high_council', title: copy.honorHighCouncil, desc: copy.honorDescHighCouncil },
+      { id: 'veteran', title: copy.honorVeteran, desc: copy.honorDescVeteran },
+      { id: 'voice_sentinel', title: copy.honorVoiceSentinel, desc: copy.honorDescVoiceSentinel },
+      { id: 'grand_orator', title: copy.honorGrandOrator, desc: copy.honorDescGrandOrator },
+      { id: 'live_voice', title: copy.honorLiveVoice, desc: copy.honorDescLiveVoice },
+    ];
+    const total = Math.max(1, members.length);
+    return defs.map((def) => {
+      const holders = members.filter((m) => getMemberHonors(m).includes(def.id));
+      return {
+        ...def,
+        holders,
+        sharePct: Math.round((holders.length / total) * 100),
+      };
+    });
+  }, [copy, members]);
 
   const totalVoiceMins =
     activityStats?.totalVoiceMinutesTotal ??
@@ -410,6 +430,73 @@ export function ChroniclePanel({
                   />
                 </div>
               </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Family Honors & Distinctions Hall */}
+      {members.length > 0 && (
+        <section
+          aria-label={copy.chronicleHonorsHeading}
+          className="border-b border-neutral-200 py-5 dark:border-neutral-800"
+        >
+          <div className="pb-3.5">
+            <h3 className="font-mono text-[10.5px] tracking-[0.16em] text-neutral-700 uppercase dark:text-neutral-300">
+              {copy.chronicleHonorsHeading}
+            </h3>
+            <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
+              {copy.chronicleHonorsSubheading}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {honorsHall.map((honor) => (
+              <div
+                key={honor.id}
+                className="flex flex-col justify-between gap-2.5 rounded-[2px] border border-neutral-200/90 bg-neutral-950/[0.012] p-3.5 dark:border-neutral-800 dark:bg-white/[0.015]"
+              >
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h4 className="font-display text-lg font-semibold text-neutral-950 dark:text-white">
+                      {honor.title}
+                    </h4>
+                    <span className="shrink-0 font-mono text-[10.5px] text-neutral-600 tabular-nums dark:text-neutral-400">
+                      {honor.holders.length} · {honor.sharePct}%
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-neutral-600 dark:text-neutral-400">
+                    {honor.desc}
+                  </p>
+                </div>
+
+                {honor.holders.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-200/70 pt-2 dark:border-neutral-800/70">
+                    <span className="me-1 font-mono text-[9px] tracking-wider text-neutral-500 uppercase dark:text-neutral-400">
+                      {copy.honorHoldersLabel}:
+                    </span>
+                    {honor.holders.slice(0, 4).map((holder) => (
+                      <button
+                        key={holder.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(6);
+                          soundEngine.playCredentialStamp();
+                          onInspectCredential(holder);
+                        }}
+                        className="cursor-pointer font-mono text-[10px] text-neutral-800 underline decoration-neutral-300 underline-offset-4 transition-colors hover:text-neutral-950 hover:decoration-neutral-950 dark:text-neutral-200 dark:decoration-neutral-700 dark:hover:text-white dark:hover:decoration-white"
+                      >
+                        {holder.displayName}
+                      </button>
+                    ))}
+                    {honor.holders.length > 4 && (
+                      <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums dark:text-neutral-400">
+                        +{honor.holders.length - 4}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </section>
