@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowBigUp,
   ArrowLeftRight,
+  ArrowUpRight,
   Award,
   BookMarked,
   Cake,
@@ -12,17 +13,23 @@ import {
   KeyRound,
   Lightbulb,
   Lock,
+  LogOut,
   Mic,
   Pin,
   Plus,
   Radio,
+  RefreshCw,
   Send,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Unlock,
   Vote,
 } from 'lucide-react';
 import { getCopy, type Language } from '../i18n';
 import type {
+  AuthStatusPayload,
   CommunityCheckInMood,
   CommunityHallPayload,
   CommunitySuggestionCategory,
@@ -38,6 +45,8 @@ interface CommunityHallPanelProps {
   members: SyndicateMember[];
   hall: CommunityHallPayload;
   isAdmin: boolean;
+  authStatus?: AuthStatusPayload;
+  onAuthChanged?: () => Promise<AuthStatusPayload | null>;
   onRefreshHall: () => Promise<void> | void;
   onSaluteMember: (memberId: string) => Promise<void> | void;
   onInspectCredential: (member: SyndicateMember) => void;
@@ -231,6 +240,8 @@ export function CommunityHallPanel({
   members,
   hall,
   isAdmin,
+  authStatus,
+  onAuthChanged,
   onRefreshHall,
   onSaluteMember,
   onInspectCredential,
@@ -239,6 +250,157 @@ export function CommunityHallPanel({
   const copy = getCopy(lang);
   const prefersReducedMotion = useReducedMotion();
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const [connectingDiscord, setConnectingDiscord] = useState(false);
+  const [recheckingMember, setRecheckingMember] = useState(false);
+  const [signingOutHall, setSigningOutHall] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+  const [gateNotice, setGateNotice] = useState<string | null>(null);
+  const popupRef = useRef<Window | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+
+  const isDiscordSignedIn = Boolean(
+    authStatus?.connected && authStatus?.user?.authMethod === 'discord_oauth',
+  );
+  const canAccessHall = Boolean(isDiscordSignedIn && authStatus?.inServer);
+
+  const stopPolling = () => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (!popupRef.current || event.source !== popupRef.current) return;
+
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+        stopPolling();
+        popupRef.current = null;
+        setConnectingDiscord(false);
+        setGateError(null);
+        setGateNotice(null);
+        void onAuthChanged?.().then((next) => {
+          if (next?.inServer) {
+            triggerHaptic(12);
+            soundEngine.playAccessGranted();
+            void onRefreshHall();
+          }
+        });
+      } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
+        stopPolling();
+        popupRef.current = null;
+        setConnectingDiscord(false);
+        setGateError(
+          typeof event.data.error === 'string'
+            ? event.data.error
+            : 'Discord authentication failed.',
+        );
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      stopPolling();
+    };
+  }, [onAuthChanged, onRefreshHall]);
+
+  const handleDiscordLogin = async () => {
+    setGateError(null);
+    setGateNotice(null);
+    setConnectingDiscord(true);
+    triggerHaptic(6);
+    soundEngine.playTapDetent();
+
+    try {
+      const res = await fetch('/api/auth/url', { credentials: 'include' });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || 'Unable to start Discord OAuth');
+      }
+
+      const popup = window.open(data.url, 'discord_oauth_popup', 'width=540,height=720');
+      if (!popup) {
+        setConnectingDiscord(false);
+        setGateError('Please allow popups for this site to sign in with Discord.');
+        return;
+      }
+
+      popupRef.current = popup;
+      stopPolling();
+      pollTimerRef.current = window.setInterval(async () => {
+        if (!popup.closed) return;
+        stopPolling();
+        popupRef.current = null;
+        setConnectingDiscord(false);
+        try {
+          const next = await onAuthChanged?.();
+          if (next?.inServer) {
+            triggerHaptic(12);
+            soundEngine.playAccessGranted();
+            void onRefreshHall();
+          }
+        } catch {
+          // Ignore transient polling error
+        }
+      }, 500);
+    } catch (err) {
+      setConnectingDiscord(false);
+      setGateError(err instanceof Error ? err.message : 'Unable to start Discord OAuth');
+    }
+  };
+
+  const handleRecheckMembership = async () => {
+    if (recheckingMember) return;
+    setGateError(null);
+    setGateNotice(null);
+    setRecheckingMember(true);
+    triggerHaptic(6);
+    soundEngine.playTapDetent();
+    try {
+      const res = await fetch('/api/auth/recheck-membership', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = (await res.json()) as { ok?: boolean; inServer?: boolean; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to verify server membership.');
+      }
+      await onAuthChanged?.();
+      if (data.inServer) {
+        triggerHaptic(12);
+        soundEngine.playAccessGranted();
+        void onRefreshHall();
+      } else {
+        setGateNotice(copy.hallGateStillNotInServer);
+      }
+    } catch (err) {
+      setGateError(err instanceof Error ? err.message : 'Unable to verify server membership.');
+    } finally {
+      setRecheckingMember(false);
+    }
+  };
+
+  const handleHallLogout = async () => {
+    if (signingOutHall) return;
+    setGateError(null);
+    setGateNotice(null);
+    setSigningOutHall(true);
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      await onAuthChanged?.();
+      triggerHaptic(6);
+      soundEngine.playTapDetent();
+    } finally {
+      setSigningOutHall(false);
+    }
+  };
 
   const [votedMap, setVotedMap] = useState<Record<string, string>>(() => {
     if (typeof window === 'undefined') return {};
@@ -299,6 +461,14 @@ export function CommunityHallPanel({
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    const displayName = authStatus?.user?.displayName;
+    if (!displayName || authStatus?.user?.authMethod !== 'discord_oauth') return;
+    setGuestAuthor((prev) => prev || displayName);
+    setNewSugAuthor((prev) => prev || displayName);
+    setCheckInName((prev) => prev || displayName);
+  }, [authStatus?.user?.displayName, authStatus?.user?.authMethod]);
 
   const voiceChambers = useMemo(() => {
     const grouped = new Map<string, SyndicateMember[]>();
@@ -464,6 +634,7 @@ export function CommunityHallPanel({
     try {
       const res = await fetch('/api/community/poll/vote', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           pollId,
@@ -473,6 +644,7 @@ export function CommunityHallPanel({
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) void onAuthChanged?.();
         setBallotError(data.error ?? 'Vote could not be recorded.');
         return;
       }
@@ -554,6 +726,7 @@ export function CommunityHallPanel({
     try {
       const res = await fetch('/api/community/tribute', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           authorName: guestAuthor.trim(),
@@ -563,6 +736,7 @@ export function CommunityHallPanel({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) void onAuthChanged?.();
         setGuestError(data.error ?? 'Unable to inscribe note.');
         return;
       }
@@ -626,6 +800,7 @@ export function CommunityHallPanel({
     try {
       const res = await fetch('/api/community/suggestion', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           authorName: newSugAuthor.trim(),
@@ -635,6 +810,7 @@ export function CommunityHallPanel({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) void onAuthChanged?.();
         setSugError(data.error ?? 'Unable to post idea.');
         return;
       }
@@ -656,6 +832,7 @@ export function CommunityHallPanel({
     try {
       const res = await fetch('/api/community/suggestion/vote', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           suggestionId,
@@ -664,6 +841,7 @@ export function CommunityHallPanel({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) void onAuthChanged?.();
         setSugError(data.error ?? 'Could not upvote.');
         return;
       }
@@ -758,6 +936,7 @@ export function CommunityHallPanel({
       );
       const res = await fetch('/api/community/checkin', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: checkInName.trim(),
@@ -768,6 +947,7 @@ export function CommunityHallPanel({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) void onAuthChanged?.();
         setCheckInError(data.error ?? 'Check-in failed.');
         return;
       }
@@ -791,6 +971,172 @@ export function CommunityHallPanel({
     await onRefreshHall();
   };
 
+  if (!canAccessHall) {
+    const discordUser = isDiscordSignedIn ? authStatus?.user : null;
+    const isPasskeyOnly = Boolean(
+      authStatus?.connected && authStatus?.user?.authMethod === 'passkey',
+    );
+
+    return (
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="space-y-6 py-8"
+      >
+        <div className="mx-auto max-w-2xl rounded-[3px] border border-neutral-300 bg-[#fbfaf6] p-6 shadow-sm dark:border-neutral-800 dark:bg-[#0e0e10] sm:p-8">
+          <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-5 dark:border-neutral-800">
+            <div>
+              <p className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.18em] text-neutral-600 uppercase dark:text-neutral-400">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                <span>{copy.hallGateBadge}</span>
+              </p>
+              <h2 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-neutral-950 dark:text-white sm:text-3xl">
+                {discordUser ? copy.hallGateNotMemberTitle : copy.hallGateLoginTitle}
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-neutral-600 dark:text-neutral-400 sm:text-sm">
+                {discordUser
+                  ? copy.hallGateNotMemberDesc(`@${discordUser.username}`)
+                  : copy.hallGateLoginDesc}
+              </p>
+            </div>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-neutral-300 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100">
+              {discordUser ? (
+                <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              )}
+            </span>
+          </div>
+
+          {discordUser ? (
+            <div className="mt-5 space-y-5">
+              <div className="flex items-center gap-3 rounded-[2px] border border-neutral-200 bg-white/80 p-3.5 dark:border-neutral-800 dark:bg-neutral-950/70">
+                {discordUser.avatarUrl ? (
+                  <img
+                    src={discordUser.avatarUrl}
+                    alt={discordUser.displayName}
+                    referrerPolicy="no-referrer"
+                    className="h-10 w-10 rounded-full border border-neutral-300 object-cover grayscale contrast-125 dark:border-neutral-700"
+                  />
+                ) : (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-neutral-300 font-mono text-xs font-semibold dark:border-neutral-700">
+                    {getInitials(discordUser.displayName)}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p dir="auto" className="truncate font-display text-base font-semibold text-neutral-950 dark:text-white">
+                    {discordUser.displayName}
+                  </p>
+                  <p className="font-mono text-[10.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                    @{discordUser.username}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="https://discord.gg/zFkbjJKj4"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-keycap-primary inline-flex min-h-[42px] cursor-pointer items-center gap-2 px-4 py-2 font-mono text-[11px] font-medium tracking-wider uppercase"
+                >
+                  <span className="relative z-10">{copy.hallGateJoinServerBtn}</span>
+                  <ArrowUpRight className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+
+                <PhysicalButton
+                  onClick={() => void handleRecheckMembership()}
+                  disabled={recheckingMember}
+                  className="btn-keycap min-h-[42px] cursor-pointer gap-2 px-4 py-2 font-mono text-[11px] tracking-wider uppercase"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${recheckingMember ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {recheckingMember ? copy.hallGateRecheckingBtn : copy.hallGateRecheckBtn}
+                  </span>
+                </PhysicalButton>
+
+                <button
+                  type="button"
+                  disabled={signingOutHall}
+                  onClick={() => void handleHallLogout()}
+                  className="btn-keycap min-h-[42px] cursor-pointer gap-1.5 px-3.5 py-2 font-mono text-[10.5px] tracking-wider uppercase"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{copy.authSignOut}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 space-y-5">
+              <ul className="space-y-2 border-b border-neutral-200 pb-5 text-xs text-neutral-700 dark:border-neutral-800 dark:text-neutral-300">
+                {copy.hallGatePerks.map((perk) => (
+                  <li key={perk} className="flex items-start gap-2.5">
+                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-neutral-900 dark:text-neutral-200" aria-hidden="true" />
+                    <span>{perk}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {isPasskeyOnly && (
+                <p className="rounded-[2px] border border-neutral-200 bg-white/70 px-3.5 py-2.5 text-xs leading-relaxed text-neutral-700 dark:border-neutral-800 dark:bg-neutral-950/60 dark:text-neutral-300">
+                  {copy.hallGatePasskeyNote}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                {authStatus?.discordOAuthConfigured ? (
+                  <PhysicalButton
+                    onClick={() => void handleDiscordLogin()}
+                    disabled={connectingDiscord}
+                    className="btn-keycap-primary min-h-[44px] cursor-pointer gap-2 px-5 py-2.5 font-mono text-xs font-medium tracking-wider uppercase"
+                  >
+                    <Shield className="relative z-10 h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="relative z-10">
+                      {connectingDiscord ? copy.authDiscordConnecting : copy.authDiscordSignIn}
+                    </span>
+                  </PhysicalButton>
+                ) : (
+                  <p className="rounded-[2px] border border-neutral-200 px-3.5 py-2.5 font-mono text-[10.5px] leading-relaxed text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+                    {copy.authDiscordUnavailable}
+                  </p>
+                )}
+
+                <a
+                  href="https://discord.gg/zFkbjJKj4"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-keycap inline-flex min-h-[44px] cursor-pointer items-center gap-2 px-4 py-2.5 font-mono text-[11px] tracking-wider uppercase"
+                >
+                  <span>{copy.hallGateJoinServerBtn}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          )}
+
+          {gateNotice && (
+            <p className="mt-4 rounded-[2px] border border-neutral-300 bg-neutral-100 px-3.5 py-2.5 font-mono text-[11px] leading-relaxed text-neutral-800 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
+              {gateNotice}
+            </p>
+          )}
+          {gateError && (
+            <p
+              role="alert"
+              className="mt-4 rounded-[2px] border border-neutral-900/40 bg-neutral-100 px-3.5 py-2.5 font-mono text-[11px] text-neutral-950 dark:border-white/35 dark:bg-neutral-900 dark:text-white"
+            >
+              {gateError}
+            </p>
+          )}
+        </div>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
@@ -799,14 +1145,52 @@ export function CommunityHallPanel({
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       className="space-y-8 py-6"
     >
-      {/* Hall Header */}
-      <div className="border-b border-neutral-200 pb-5 dark:border-neutral-800">
-        <h2 className="font-display text-2xl font-semibold tracking-tight text-neutral-950 text-balance dark:text-white sm:text-3xl">
-          {copy.hallHeading}
-        </h2>
-        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-neutral-600 dark:text-neutral-400 sm:text-sm">
-          {copy.hallSubheading}
-        </p>
+      {/* Hall Header + Verified Discord Passport */}
+      <div className="flex flex-col gap-4 border-b border-neutral-200 pb-5 dark:border-neutral-800 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-neutral-950 text-balance dark:text-white sm:text-3xl">
+            {copy.hallHeading}
+          </h2>
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-neutral-600 dark:text-neutral-400 sm:text-sm">
+            {copy.hallSubheading}
+          </p>
+        </div>
+
+        {authStatus?.user && (
+          <div className="flex items-center gap-2.5 self-start rounded-[2px] border border-neutral-200 bg-white/80 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/70 sm:self-auto">
+            {authStatus.user.avatarUrl ? (
+              <img
+                src={authStatus.user.avatarUrl}
+                alt={authStatus.user.displayName}
+                referrerPolicy="no-referrer"
+                className="h-7 w-7 rounded-full border border-neutral-300 object-cover grayscale contrast-125 dark:border-neutral-700"
+              />
+            ) : (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-neutral-300 font-mono text-[10px] font-semibold dark:border-neutral-700">
+                {getInitials(authStatus.user.displayName)}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p dir="auto" className="truncate text-xs font-semibold text-neutral-950 dark:text-white">
+                {authStatus.user.displayName}
+              </p>
+              <p className="inline-flex items-center gap-1 font-mono text-[9.5px] tracking-wider text-neutral-600 uppercase dark:text-neutral-400">
+                <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>{copy.hallVerifiedMemberBadge}</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={signingOutHall}
+              onClick={() => void handleHallLogout()}
+              title={copy.authSignOut}
+              aria-label={copy.authSignOut}
+              className="btn-keycap h-7 w-7 shrink-0 cursor-pointer"
+            >
+              <LogOut className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 01. Live Voice Chambers Floorplan */}

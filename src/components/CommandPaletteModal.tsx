@@ -24,7 +24,7 @@ import type { SyndicateMember } from '../types/roster';
 import { soundEngine } from '../utils/soundEngine';
 import { triggerHaptic } from './PhysicalControl';
 
-type PaletteTab = 'roster' | 'activity' | 'chronicle' | 'hall' | 'rules' | 'moderation';
+type PaletteTab = 'roster' | 'activity' | 'chronicle' | 'hall' | 'games' | 'rules' | 'moderation';
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -134,6 +134,17 @@ export function CommandPaletteModal({
         icon: Mic,
         run: () => {
           onSwitchTab('hall');
+          onClose();
+        },
+      },
+      {
+        key: 'tab-games',
+        kind: 'action',
+        label: copy.tabGamesMenu,
+        sublabel: copy.gamesMenuHeading,
+        icon: Gamepad2,
+        run: () => {
+          onSwitchTab('games');
           onClose();
         },
       },
@@ -255,7 +266,7 @@ export function CommandPaletteModal({
           (a) =>
             a.label.toLowerCase().includes(q) || a.sublabel.toLowerCase().includes(q),
         )
-      : baseActions.slice(0, 6);
+      : baseActions.slice(0, 7);
 
     const matchedMembers = members
       .filter((m) => {

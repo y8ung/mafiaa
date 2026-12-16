@@ -159,6 +159,7 @@ export interface AdminSessionUser {
   displayName: string;
   avatarUrl: string | null;
   isAdmin: boolean;
+  inServer?: boolean;
   adminRole: 'owner' | 'admin' | 'passkey' | 'member';
   authMethod: 'discord_oauth' | 'passkey';
 }
@@ -166,6 +167,8 @@ export interface AdminSessionUser {
 export interface AuthStatusPayload {
   connected: boolean;
   isAdmin: boolean;
+  inServer?: boolean;
+  canAccessHall?: boolean;
   user: AdminSessionUser | null;
   discordOAuthConfigured: boolean;
   passcodeConfigured: boolean;

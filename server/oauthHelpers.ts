@@ -12,6 +12,7 @@ export interface AdminSessionUser {
   displayName: string;
   avatarUrl: string | null;
   isAdmin: boolean;
+  inServer: boolean;
   adminRole: 'owner' | 'admin' | 'passkey' | 'member';
   authMethod: 'discord_oauth' | 'passkey';
 }
@@ -168,6 +169,16 @@ export function getSession(sessionId: string | undefined): SessionEntry | null {
     sessions.delete(sessionId);
     return null;
   }
+  return entry;
+}
+
+export function updateSessionUser(
+  sessionId: string | undefined,
+  patch: Partial<AdminSessionUser>,
+): SessionEntry | null {
+  const entry = getSession(sessionId);
+  if (!entry) return null;
+  entry.user = { ...entry.user, ...patch };
   return entry;
 }
 

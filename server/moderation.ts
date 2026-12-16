@@ -1490,6 +1490,81 @@ export async function verifyDiscordUserAdmin(userId: string): Promise<{
   return { isAdmin: false, adminRole: 'member' };
 }
 
+export async function verifyDiscordServerMembership(
+  userId: string,
+  accessToken?: string,
+  fallbackGuildId?: string | null,
+): Promise<{
+  inServer: boolean;
+  checked: boolean;
+  guildId: string | null;
+  memberNick: string | null;
+}> {
+  const envGuildId = process.env['DISCORD_GUILD_ID']?.trim() ?? '';
+  const targetGuildId = isValidDiscordSnowflake(envGuildId)
+    ? envGuildId
+    : fallbackGuildId && isValidDiscordSnowflake(fallbackGuildId)
+      ? fallbackGuildId
+      : null;
+
+  if (!isValidDiscordSnowflake(userId) || !targetGuildId) {
+    return { inServer: false, checked: false, guildId: targetGuildId, memberNick: null };
+  }
+
+  if (isUserBlacklisted(userId)) {
+    return { inServer: false, checked: true, guildId: targetGuildId, memberNick: null };
+  }
+
+  const botToken = process.env['DISCORD_BOT_TOKEN']?.trim() ?? '';
+  if (botToken) {
+    try {
+      const memberRes = await fetch(
+        `https://discord.com/api/v10/guilds/${targetGuildId}/members/${userId}`,
+        {
+          headers: {
+            Authorization: `Bot ${botToken}`,
+            'User-Agent': 'MafiaRegistry/1.0',
+          },
+        },
+      );
+      if (memberRes.ok) {
+        const member = (await memberRes.json()) as { nick?: string | null };
+        return {
+          inServer: true,
+          checked: true,
+          guildId: targetGuildId,
+          memberNick: typeof member.nick === 'string' && member.nick.trim() ? member.nick.trim() : null,
+        };
+      }
+      if (memberRes.status === 404) {
+        return { inServer: false, checked: true, guildId: targetGuildId, memberNick: null };
+      }
+    } catch {
+      // Fall through to OAuth guilds check if bot lookup fails transiently
+    }
+  }
+
+  if (accessToken) {
+    try {
+      const guildsRes = await fetch('https://discord.com/api/v10/users/@me/guilds?with_counts=false', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'User-Agent': 'MafiaRegistry/1.0',
+        },
+      });
+      if (guildsRes.ok) {
+        const guilds = (await guildsRes.json()) as Array<{ id?: string }>;
+        const isMember = Array.isArray(guilds) && guilds.some((g) => g.id === targetGuildId);
+        return { inServer: isMember, checked: true, guildId: targetGuildId, memberNick: null };
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return { inServer: false, checked: false, guildId: targetGuildId, memberNick: null };
+}
+
 function buildDiscordHeaders(token: string, reason?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Authorization: `Bot ${token}`,

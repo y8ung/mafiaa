@@ -17,6 +17,7 @@ import {
   isAllowedRequestOrigin,
   renderOAuthCallbackHtml,
   saveSession,
+  updateSessionUser,
 } from './server/oauthHelpers.ts';
 import {
   addBlacklistEntry,
@@ -131,6 +132,7 @@ import {
   updateBotDispatch,
   updateReactionRolePanelSync,
   updateStickyMessagePosted,
+  verifyDiscordServerMembership,
   verifyDiscordUserAdmin,
   verifyPasscode,
   type BotAutoResponderMatchMode,
@@ -278,6 +280,7 @@ const VOICE_STATS_FILE = path.resolve(DATA_DIR, 'voice-stats.json');
 const MESSAGE_STATS_FILE = path.resolve(DATA_DIR, 'message-stats.json');
 const PORT = Number(process.env.PORT) || 3000;
 const DISCORD_INVITE_CODE = 'zFkbjJKj4';
+const DEFAULT_DISCORD_GUILD_ID = '1580323520762744834';
 
 interface StoredMemberVoice {
   totalMinutes: number;
@@ -2203,6 +2206,34 @@ async function startServer() {
     next();
   };
 
+  const requireDiscordServerMember = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+    const session = getSession(sid);
+    if (!session || session.user.authMethod !== 'discord_oauth') {
+      res.status(401).json({
+        error: 'Sign in with Discord to access the Community Hall.',
+        code: 'AUTH_REQUIRED',
+      });
+      return;
+    }
+    if (!session.user.inServer) {
+      res.status(403).json({
+        error: 'You must be a member of the Discord server to view the Community Hall.',
+        code: 'NOT_IN_SERVER',
+      });
+      return;
+    }
+    (req as express.Request & { hallSession?: typeof session }).hallSession = session;
+    next();
+  };
+
+  const getHallSession = (req: express.Request) =>
+    (req as express.Request & { hallSession?: ReturnType<typeof getSession> }).hallSession ?? null;
+
   // --- Authentication & Owner/Admin Verification Routes ---
   app.get('/api/auth/status', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -2212,10 +2243,15 @@ async function startServer() {
       process.env['DISCORD_CLIENT_ID']?.trim() && process.env['DISCORD_CLIENT_SECRET']?.trim(),
     );
     const passCaps = getPasscodeAuthCapabilities();
+    const inServer = Boolean(
+      session && session.user.authMethod === 'discord_oauth' && session.user.inServer,
+    );
 
     res.json({
       connected: Boolean(session),
       isAdmin: Boolean(session?.user.isAdmin),
+      inServer,
+      canAccessHall: inServer,
       user: session?.user ?? null,
       discordOAuthConfigured,
       passcodeConfigured: passCaps.envPasscodeConfigured || passCaps.claimedPasscodeConfigured,
@@ -2243,7 +2279,7 @@ async function startServer() {
       client_id: clientId,
       redirect_uri: getRedirectUri('/auth/callback'),
       response_type: 'code',
-      scope: 'identify',
+      scope: 'identify guilds',
       state,
     });
     res.json({ url: `https://discord.com/oauth2/authorize?${params.toString()}` });
@@ -2313,7 +2349,15 @@ async function startServer() {
         avatar?: string | null;
       };
 
-      const adminCheck = await verifyDiscordUserAdmin(discordUser.id);
+      const rosterSnapshot = await readRoster();
+      const [adminCheck, membershipCheck] = await Promise.all([
+        verifyDiscordUserAdmin(discordUser.id),
+        verifyDiscordServerMembership(
+          discordUser.id,
+          tokenData.access_token,
+          rosterSnapshot.guildId || DEFAULT_DISCORD_GUILD_ID,
+        ),
+      ]);
       const avatarUrl = discordUser.avatar
         ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.${
             discordUser.avatar.startsWith('a_') ? 'gif' : 'png'
@@ -2325,9 +2369,12 @@ async function startServer() {
           id: discordUser.id,
           username: sanitizeText(discordUser.username, 64),
           displayName:
-            sanitizeText(discordUser.global_name, 64) || sanitizeText(discordUser.username, 64),
+            sanitizeText(membershipCheck.memberNick, 64) ||
+            sanitizeText(discordUser.global_name, 64) ||
+            sanitizeText(discordUser.username, 64),
           avatarUrl,
           isAdmin: adminCheck.isAdmin,
+          inServer: membershipCheck.inServer,
           adminRole: adminCheck.adminRole,
           authMethod: 'discord_oauth',
         },
@@ -2376,6 +2423,7 @@ async function startServer() {
       displayName: 'Guild Owner',
       avatarUrl: null,
       isAdmin: true,
+      inServer: false,
       adminRole: 'passkey',
       authMethod: 'passkey',
     });
@@ -2416,6 +2464,7 @@ async function startServer() {
         displayName: 'Guild Owner',
         avatarUrl: null,
         isAdmin: true,
+        inServer: false,
         adminRole: 'passkey',
         authMethod: 'passkey',
       });
@@ -2429,6 +2478,58 @@ async function startServer() {
         error: err instanceof Error ? err.message : 'Unable to save owner passkey.',
       });
     }
+  });
+
+  const membershipRecheckCooldown = new Map<string, number>();
+
+  app.post('/api/auth/recheck-membership', requireAllowedOrigin, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+    const session = getSession(sid);
+    if (!session) {
+      res.status(401).json({ error: 'Please sign in with Discord first.' });
+      return;
+    }
+    if (session.user.authMethod !== 'discord_oauth') {
+      res.status(403).json({ error: 'Discord OAuth sign-in is required.' });
+      return;
+    }
+    const lastCheck = membershipRecheckCooldown.get(session.user.id) ?? 0;
+    if (Date.now() - lastCheck < 5_000) {
+      res.json({
+        ok: true,
+        inServer: session.user.inServer,
+        isAdmin: session.user.isAdmin,
+        checked: false,
+      });
+      return;
+    }
+    membershipRecheckCooldown.set(session.user.id, Date.now());
+
+    const rosterSnapshot = await readRoster();
+    const [adminCheck, membershipCheck] = await Promise.all([
+      verifyDiscordUserAdmin(session.user.id),
+      verifyDiscordServerMembership(
+        session.user.id,
+        session.accessToken,
+        rosterSnapshot.guildId || DEFAULT_DISCORD_GUILD_ID,
+      ),
+    ]);
+
+    const nextInServer = membershipCheck.checked ? membershipCheck.inServer : session.user.inServer;
+    updateSessionUser(sid, {
+      inServer: nextInServer,
+      isAdmin: adminCheck.isAdmin,
+      adminRole: adminCheck.adminRole,
+      ...(membershipCheck.memberNick ? { displayName: sanitizeText(membershipCheck.memberNick, 64) } : {}),
+    });
+
+    res.json({
+      ok: true,
+      inServer: nextInServer,
+      isAdmin: adminCheck.isAdmin,
+      checked: membershipCheck.checked,
+    });
   });
 
   app.post('/api/auth/logout', requireAllowedOrigin, (req, res) => {
@@ -5512,75 +5613,91 @@ async function startServer() {
     },
   );
 
-  // Public Community Hall routes (salutes, guestbook tributes, community ballots)
+  // Discord-server-gated Community Hall routes (salutes, guestbook tributes, community ballots)
   const communityRateHits = new Map<string, number>();
 
-  app.get('/api/community/hall', (_req, res) => {
+  app.get('/api/community/hall', requireDiscordServerMember, (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(getPublicCommunityHall());
   });
 
-  app.post('/api/community/salute', requireAllowedOrigin, async (req, res) => {
-    const targetMemberId = cleanModText(req.body?.targetMemberId, 32);
-    if (!isValidDiscordSnowflake(targetMemberId)) {
-      res.status(400).json({ error: 'Invalid member ID.' });
-      return;
-    }
-    const rateKey = `salute:${getClientRateKey(req)}:${targetMemberId}`;
-    const lastHit = communityRateHits.get(rateKey) ?? 0;
-    if (Date.now() - lastHit < 4_000) {
-      res.status(429).json({ error: 'Please wait a moment before saluting this member again.' });
-      return;
-    }
-    communityRateHits.set(rateKey, Date.now());
-    const count = await addMemberSalute(targetMemberId);
-    res.json({ ok: true, targetMemberId, count });
-  });
-
-  app.post('/api/community/tribute', requireAllowedOrigin, async (req, res) => {
-    const rateKey = `tribute:${getClientRateKey(req)}`;
-    const lastHit = communityRateHits.get(rateKey) ?? 0;
-    if (Date.now() - lastHit < 10_000) {
-      res.status(429).json({ error: 'Please wait a few seconds before posting another note.' });
-      return;
-    }
-    const authorName = cleanModText(req.body?.authorName, 40);
-    const message = cleanModText(req.body?.message, 260);
-    const targetMemberIdRaw = cleanModText(req.body?.targetMemberId, 32);
-    const targetMemberId = isValidDiscordSnowflake(targetMemberIdRaw) ? targetMemberIdRaw : null;
-    const roster = await readRoster();
-    const matchedMember = targetMemberId
-      ? roster.members.find((m) => m.id === targetMemberId) ?? null
-      : null;
-
-    try {
-      const entry = await addCommunityTribute({
-        authorName,
-        message,
-        targetMemberId: matchedMember?.id ?? targetMemberId,
-        targetMemberName: matchedMember?.displayName ?? null,
-      });
+  app.post(
+    '/api/community/salute',
+    requireAllowedOrigin,
+    requireDiscordServerMember,
+    async (req, res) => {
+      const targetMemberId = cleanModText(req.body?.targetMemberId, 32);
+      if (!isValidDiscordSnowflake(targetMemberId)) {
+        res.status(400).json({ error: 'Invalid member ID.' });
+        return;
+      }
+      const hallUser = getHallSession(req)?.user;
+      const rateKey = `salute:${hallUser?.id ?? getClientRateKey(req)}:${targetMemberId}`;
+      const lastHit = communityRateHits.get(rateKey) ?? 0;
+      if (Date.now() - lastHit < 4_000) {
+        res.status(429).json({ error: 'Please wait a moment before saluting this member again.' });
+        return;
+      }
       communityRateHits.set(rateKey, Date.now());
-      res.json({ ok: true, entry });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to post note.' });
-    }
-  });
+      const count = await addMemberSalute(targetMemberId);
+      res.json({ ok: true, targetMemberId, count });
+    },
+  );
 
-  app.post('/api/community/poll/vote', requireAllowedOrigin, async (req, res) => {
-    const pollId = cleanModText(req.body?.pollId, 64);
-    const optionId = cleanModText(req.body?.optionId, 64);
-    const voterToken = cleanModText(req.body?.voterToken, 64);
-    const voterKey = voterToken
-      ? `tok:${voterToken}`
-      : `ip:${getClientRateKey(req)}`;
-    try {
-      const poll = await castCommunityPollVote({ pollId, optionId, voterKey });
-      res.json({ ok: true, poll });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Vote failed.' });
-    }
-  });
+  app.post(
+    '/api/community/tribute',
+    requireAllowedOrigin,
+    requireDiscordServerMember,
+    async (req, res) => {
+      const hallUser = getHallSession(req)?.user;
+      const rateKey = `tribute:${hallUser?.id ?? getClientRateKey(req)}`;
+      const lastHit = communityRateHits.get(rateKey) ?? 0;
+      if (Date.now() - lastHit < 10_000) {
+        res.status(429).json({ error: 'Please wait a few seconds before posting another note.' });
+        return;
+      }
+      const rawAuthor = cleanModText(req.body?.authorName, 40);
+      const authorName = rawAuthor || hallUser?.displayName || hallUser?.username || '';
+      const message = cleanModText(req.body?.message, 260);
+      const targetMemberIdRaw = cleanModText(req.body?.targetMemberId, 32);
+      const targetMemberId = isValidDiscordSnowflake(targetMemberIdRaw) ? targetMemberIdRaw : null;
+      const roster = await readRoster();
+      const matchedMember = targetMemberId
+        ? roster.members.find((m) => m.id === targetMemberId) ?? null
+        : null;
+
+      try {
+        const entry = await addCommunityTribute({
+          authorName,
+          message,
+          targetMemberId: matchedMember?.id ?? targetMemberId,
+          targetMemberName: matchedMember?.displayName ?? null,
+        });
+        communityRateHits.set(rateKey, Date.now());
+        res.json({ ok: true, entry });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to post note.' });
+      }
+    },
+  );
+
+  app.post(
+    '/api/community/poll/vote',
+    requireAllowedOrigin,
+    requireDiscordServerMember,
+    async (req, res) => {
+      const pollId = cleanModText(req.body?.pollId, 64);
+      const optionId = cleanModText(req.body?.optionId, 64);
+      const hallUser = getHallSession(req)?.user;
+      const voterKey = hallUser?.id ? `uid:${hallUser.id}` : `ip:${getClientRateKey(req)}`;
+      try {
+        const poll = await castCommunityPollVote({ pollId, optionId, voterKey });
+        res.json({ ok: true, poll });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Vote failed.' });
+      }
+    },
+  );
 
   app.post(
     '/api/mod/community/poll',
@@ -5664,43 +5781,53 @@ async function startServer() {
     },
   );
 
-  app.post('/api/community/suggestion', requireAllowedOrigin, async (req, res) => {
-    const rateKey = `suggestion:${getClientRateKey(req)}`;
-    const lastHit = communityRateHits.get(rateKey) ?? 0;
-    if (Date.now() - lastHit < 10_000) {
-      res.status(429).json({ error: 'Please wait a few seconds before posting another idea.' });
-      return;
-    }
-    const title = cleanModText(req.body?.title, 180);
-    const authorName = cleanModText(req.body?.authorName, 36);
-    const rawCat = cleanModText(req.body?.category, 16);
-    const category =
-      rawCat === 'event' || rawCat === 'discord' || rawCat === 'website'
-        ? rawCat
-        : 'general';
+  app.post(
+    '/api/community/suggestion',
+    requireAllowedOrigin,
+    requireDiscordServerMember,
+    async (req, res) => {
+      const hallUser = getHallSession(req)?.user;
+      const rateKey = `suggestion:${hallUser?.id ?? getClientRateKey(req)}`;
+      const lastHit = communityRateHits.get(rateKey) ?? 0;
+      if (Date.now() - lastHit < 10_000) {
+        res.status(429).json({ error: 'Please wait a few seconds before posting another idea.' });
+        return;
+      }
+      const title = cleanModText(req.body?.title, 180);
+      const rawAuthor = cleanModText(req.body?.authorName, 36);
+      const authorName = rawAuthor || hallUser?.displayName || hallUser?.username || '';
+      const rawCat = cleanModText(req.body?.category, 16);
+      const category =
+        rawCat === 'event' || rawCat === 'discord' || rawCat === 'website'
+          ? rawCat
+          : 'general';
 
-    try {
-      const suggestion = await addCommunitySuggestion({ title, category, authorName });
-      communityRateHits.set(rateKey, Date.now());
-      res.json({ ok: true, suggestion });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to post idea.' });
-    }
-  });
+      try {
+        const suggestion = await addCommunitySuggestion({ title, category, authorName });
+        communityRateHits.set(rateKey, Date.now());
+        res.json({ ok: true, suggestion });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to post idea.' });
+      }
+    },
+  );
 
-  app.post('/api/community/suggestion/vote', requireAllowedOrigin, async (req, res) => {
-    const suggestionId = cleanModText(req.body?.suggestionId, 64);
-    const voterToken = cleanModText(req.body?.voterToken, 64);
-    const voterKey = voterToken
-      ? `tok:${voterToken}`
-      : `ip:${getClientRateKey(req)}`;
-    try {
-      const suggestion = await upvoteCommunitySuggestion({ suggestionId, voterKey });
-      res.json({ ok: true, suggestion });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to support idea.' });
-    }
-  });
+  app.post(
+    '/api/community/suggestion/vote',
+    requireAllowedOrigin,
+    requireDiscordServerMember,
+    async (req, res) => {
+      const suggestionId = cleanModText(req.body?.suggestionId, 64);
+      const hallUser = getHallSession(req)?.user;
+      const voterKey = hallUser?.id ? `uid:${hallUser.id}` : `ip:${getClientRateKey(req)}`;
+      try {
+        const suggestion = await upvoteCommunitySuggestion({ suggestionId, voterKey });
+        res.json({ ok: true, suggestion });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to support idea.' });
+      }
+    },
+  );
 
   app.patch(
     '/api/mod/community/suggestion/:id',
@@ -5735,31 +5862,42 @@ async function startServer() {
     },
   );
 
-  app.post('/api/community/checkin', requireAllowedOrigin, async (req, res) => {
-    const rateKey = `checkin:${getClientRateKey(req)}`;
-    const lastHit = communityRateHits.get(rateKey) ?? 0;
-    if (Date.now() - lastHit < 6_000) {
-      res.status(429).json({ error: 'Please wait a few seconds before updating check-in.' });
-      return;
-    }
-    const name = cleanModText(req.body?.name, 36);
-    const note = cleanModText(req.body?.note, 90);
-    const rawMood = cleanModText(req.body?.mood, 16);
-    const mood =
-      rawMood === 'lfg' || rawMood === 'voice' || rawMood === 'mafia' || rawMood === 'studying'
-        ? rawMood
-        : 'chill';
-    const memberIdRaw = cleanModText(req.body?.memberId, 32);
-    const memberId = isValidDiscordSnowflake(memberIdRaw) ? memberIdRaw : null;
+  app.post(
+    '/api/community/checkin',
+    requireAllowedOrigin,
+    requireDiscordServerMember,
+    async (req, res) => {
+      const hallUser = getHallSession(req)?.user;
+      const rateKey = `checkin:${hallUser?.id ?? getClientRateKey(req)}`;
+      const lastHit = communityRateHits.get(rateKey) ?? 0;
+      if (Date.now() - lastHit < 6_000) {
+        res.status(429).json({ error: 'Please wait a few seconds before updating check-in.' });
+        return;
+      }
+      const rawName = cleanModText(req.body?.name, 36);
+      const name = rawName || hallUser?.displayName || hallUser?.username || '';
+      const note = cleanModText(req.body?.note, 90);
+      const rawMood = cleanModText(req.body?.mood, 16);
+      const mood =
+        rawMood === 'lfg' || rawMood === 'voice' || rawMood === 'mafia' || rawMood === 'studying'
+          ? rawMood
+          : 'chill';
+      const memberIdRaw = cleanModText(req.body?.memberId, 32);
+      const memberId = isValidDiscordSnowflake(memberIdRaw)
+        ? memberIdRaw
+        : hallUser?.id && isValidDiscordSnowflake(hallUser.id)
+          ? hallUser.id
+          : null;
 
-    try {
-      const checkIn = await addCommunityCheckIn({ name, mood, note, memberId });
-      communityRateHits.set(rateKey, Date.now());
-      res.json({ ok: true, checkIn });
-    } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : 'Check-in failed.' });
-    }
-  });
+      try {
+        const checkIn = await addCommunityCheckIn({ name, mood, note, memberId });
+        communityRateHits.set(rateKey, Date.now());
+        res.json({ ok: true, checkIn });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Check-in failed.' });
+      }
+    },
+  );
 
   app.delete(
     '/api/mod/community/checkin/:id',

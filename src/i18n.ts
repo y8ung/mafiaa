@@ -207,6 +207,7 @@ interface CopyBundle {
   authRoleOwner: string;
   authRoleAdmin: string;
   authRolePasskey: string;
+  authRoleMember: string;
   authOpenModDesk: string;
   authSignOut: string;
   modHeading: string;
@@ -796,6 +797,19 @@ interface CopyBundle {
   tabCommunityHall: string;
   hallHeading: string;
   hallSubheading: string;
+  hallGateBadge: string;
+  hallGateLoginTitle: string;
+  hallGateLoginDesc: string;
+  hallGateNotMemberTitle: string;
+  hallGateNotMemberDesc: (username: string) => string;
+  hallGateJoinServerBtn: string;
+  hallGateRecheckBtn: string;
+  hallGateRecheckingBtn: string;
+  hallGateStillNotInServer: string;
+  hallGatePasskeyNote: string;
+  hallGatePerks: string[];
+  hallVerifiedMemberBadge: string;
+  hallGateLockedHint: string;
   hallVoiceChambersHeading: string;
   hallVoiceChambersQuiet: string;
   hallVoiceChambersQuietHint: string;
@@ -970,6 +984,14 @@ interface CopyBundle {
   deskSoundboardCueDice: string;
   deskSoundboardCueDing: string;
   deskSoundboardCueStamp: string;
+  // Unified Parlor & Games Menu Tab
+  tabGamesMenu: string;
+  gamesMenuHeading: string;
+  gamesMenuSubheading: string;
+  gamesMenuOpenBtn: (name: string) => string;
+  gamesMenuDrawDesc: string;
+  gamesMenuInspectBtn: string;
+  gamesMenuNeedMembers: (min: number) => string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -1243,6 +1265,7 @@ const COPY: Record<Language, CopyBundle> = {
     authRoleOwner: 'Server Owner',
     authRoleAdmin: 'Administrator',
     authRolePasskey: 'Owner Passkey',
+    authRoleMember: 'Server Member',
     authOpenModDesk: 'Open Moderation Desk',
     authSignOut: 'Sign Out',
     modHeading: 'Moderation Desk',
@@ -1849,6 +1872,27 @@ const COPY: Record<Language, CopyBundle> = {
     tabCommunityHall: 'Hall',
     hallHeading: 'Community Hall',
     hallSubheading: 'Live voice chambers, public family ballots, archival salutes, and member guestbook.',
+    hallGateBadge: 'Members-Only Chamber',
+    hallGateLoginTitle: 'Sign in with Discord to Enter the Hall',
+    hallGateLoginDesc:
+      'Access to the Community Hall is restricted to verified Discord members currently inside the Mafia Family server.',
+    hallGateNotMemberTitle: 'Discord Server Membership Required',
+    hallGateNotMemberDesc: (username) =>
+      `Signed in as ${username}, but this Discord account is not a member of the Mafia Family server yet. Join the server and re-check membership to unlock the Hall.`,
+    hallGateJoinServerBtn: 'Join Mafia Family Server',
+    hallGateRecheckBtn: 'Re-check Membership',
+    hallGateRecheckingBtn: 'Checking server…',
+    hallGateStillNotInServer:
+      'Still not detected in the server. Join via the Discord invite first, then click Re-check Membership.',
+    hallGatePasskeyNote:
+      'Owner Passkey unlocks Moderation Desk, while viewing the Community Hall still requires Discord sign-in to verify server membership.',
+    hallGatePerks: [
+      'Live Discord voice room radar & active speaker status',
+      'Family ballots, idea box voting & live check-in board',
+      'Archival guestbook tributes & Arabic/English cipher desk',
+    ],
+    hallVerifiedMemberBadge: 'Verified Server Member',
+    hallGateLockedHint: 'Locked · Discord & Server Member Only',
     hallVoiceChambersHeading: 'Live Voice Chambers',
     hallVoiceChambersQuiet: 'All voice chambers are currently quiet',
     hallVoiceChambersQuietHint: 'When members join a Discord voice room, their chamber appears here live.',
@@ -2017,6 +2061,15 @@ const COPY: Record<Language, CopyBundle> = {
     deskSoundboardCueDice: 'Dice',
     deskSoundboardCueDing: 'Ding',
     deskSoundboardCueStamp: 'Stamp',
+    tabGamesMenu: 'Games',
+    gamesMenuHeading: 'Parlor & Games Menu',
+    gamesMenuSubheading:
+      'All tabletop challenges, Mafia Night referee tools, trivia, squad drafts, and random member draws gathered in one clean menu.',
+    gamesMenuOpenBtn: (name) => `Open ${name}`,
+    gamesMenuDrawDesc:
+      'Draw one random sworn family member from the archive and inspect their dossier card.',
+    gamesMenuInspectBtn: 'Inspect Dossier',
+    gamesMenuNeedMembers: (min) => `Requires at least ${min} synced members.`,
   },
   ar: {
     title: 'MafiaRegistry',
@@ -2287,6 +2340,7 @@ const COPY: Record<Language, CopyBundle> = {
     authRoleOwner: 'مالك السيرفر',
     authRoleAdmin: 'مشرف عام',
     authRolePasskey: 'رمز المالك',
+    authRoleMember: 'عضو السيرفر',
     authOpenModDesk: 'فتح لوحة الإشراف',
     authSignOut: 'تسجيل الخروج',
     modHeading: 'لوحة الإشراف والتحكم',
@@ -2892,6 +2946,27 @@ const COPY: Record<Language, CopyBundle> = {
     tabCommunityHall: 'الديوان',
     hallHeading: 'ديوان العائلة',
     hallSubheading: 'رومات الفويس المباشرة، تصويت العائلة، دفتر الإهداءات، والتحيات التقديرية للأعضاء.',
+    hallGateBadge: 'قاعة خاصة بأعضاء السيرفر',
+    hallGateLoginTitle: 'سجّل الدخول بديسكورد لدخول الديوان',
+    hallGateLoginDesc:
+      'دخول الديوان مقتصر على الأعضاء الموثّقين بحساب ديسكورد والمتواجدين داخل سيرفر Mafia Family.',
+    hallGateNotMemberTitle: 'يلزم التواجد داخل سيرفر ديسكورد',
+    hallGateNotMemberDesc: (username) =>
+      `تم تسجيل دخولك بحساب ${username}، لكن هذا الحساب غير منضم حالياً لسيرفر Mafia Family. انضم إلى السيرفر ثم أعد التحقق لفتح الديوان.`,
+    hallGateJoinServerBtn: 'انضم لسيرفر Mafia Family',
+    hallGateRecheckBtn: 'إعادة التحقق من العضوية',
+    hallGateRecheckingBtn: 'جارٍ فحص السيرفر…',
+    hallGateStillNotInServer:
+      'لم يُرصد الحساب داخل السيرفر بعد. انضم عبر رابط الدعوة أولاً ثم اضغط إعادة التحقق.',
+    hallGatePasskeyNote:
+      'رمز المالك يفتح لوحة الإشراف فقط، أما دخول الديوان فيتطلب ربط حساب ديسكورد للتحقق من وجودك بالسيرفر.',
+    hallGatePerks: [
+      'متابعة رومات الفويس المباشرة وحالة التواجد',
+      'تصويت العائلة، صندوق المقترحات ولوحة الحضور',
+      'دفتر الإهداءات ومختبر الشيفرة الأرشيفية العربية',
+    ],
+    hallVerifiedMemberBadge: 'عضو موثّق في السيرفر',
+    hallGateLockedHint: 'مغلق · لأعضاء السيرفر بديسكورد فقط',
     hallVoiceChambersHeading: 'رومات الصوت المباشرة',
     hallVoiceChambersQuiet: 'جميع الرومات الصوتية هادئة الآن',
     hallVoiceChambersQuietHint: 'عند دخول أي عضو لروم صوتي على ديسكورد يظهر الروم هنا مباشرة.',
@@ -3060,6 +3135,15 @@ const COPY: Record<Language, CopyBundle> = {
     deskSoundboardCueDice: 'نرد',
     deskSoundboardCueDing: 'تنبيه',
     deskSoundboardCueStamp: 'ختم',
+    tabGamesMenu: 'الألعاب',
+    gamesMenuHeading: 'قائمة الألعاب والترفيه',
+    gamesMenuSubheading:
+      'جميع ألعاب الطاولة، إدارة سهرة المافيا، تحدي المعرفة، تقسيم الفرق والسحب العشوائي في قائمة واحدة مرتبة.',
+    gamesMenuOpenBtn: (name) => `فتح ${name}`,
+    gamesMenuDrawDesc:
+      'اسحب عضواً عشوائياً من سجل العائلة واستعرض بطاقته وإحصائياته مباشرة.',
+    gamesMenuInspectBtn: 'عرض البطاقة',
+    gamesMenuNeedMembers: (min) => `يتطلب وجود ${min} أعضاء متزامنين على الأقل.`,
   },
 };
 

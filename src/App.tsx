@@ -52,6 +52,8 @@ const EMPTY_ROSTER: RosterPayload = {
 const DEFAULT_AUTH_STATUS: AuthStatusPayload = {
   connected: false,
   isAdmin: false,
+  inServer: false,
+  canAccessHall: false,
   user: null,
   discordOAuthConfigured: false,
   passcodeConfigured: false,
@@ -554,6 +556,8 @@ function AppContent() {
             isRefreshing={isRefreshing}
             hasError={hasError}
             isAdmin={authStatus.isAdmin}
+            authStatus={authStatus}
+            onAuthChanged={fetchAuthStatus}
             requestedModTick={requestedModTick}
             requestedTab={requestedTabState.tab}
             requestedTabTick={requestedTabState.tick}

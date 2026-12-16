@@ -218,7 +218,9 @@ export function OwnerAuthModal({
       ? copy.authRoleOwner
       : authStatus.user?.adminRole === 'admin'
         ? copy.authRoleAdmin
-        : copy.authRolePasskey;
+        : authStatus.user?.adminRole === 'member'
+          ? copy.authRoleMember
+          : copy.authRolePasskey;
 
   return (
     <AnimatePresence>
@@ -332,25 +334,32 @@ export function OwnerAuthModal({
               {authStatus.connected && !authStatus.isAdmin && authStatus.user && (
                 <div className="space-y-3 rounded-[2px] border border-neutral-300 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-950/60">
                   <div className="flex items-start gap-2.5 text-neutral-800 dark:text-neutral-200">
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    {authStatus.inServer ? (
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-neutral-900 dark:text-white" />
+                    ) : (
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    )}
                     <div className="space-y-1">
                       <p className="font-mono text-[11px] font-medium uppercase">
                         @{authStatus.user.username}
+                        {authStatus.inServer ? ` · ${copy.hallVerifiedMemberBadge}` : ''}
                       </p>
                       <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-400">
                         {copy.authDeniedMessage}
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => void handleLogout()}
-                    className="btn-keycap min-h-[36px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10.5px] tracking-wider uppercase"
-                  >
-                    <LogOut className="h-3 w-3" />
-                    <span>{copy.authSignOut}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => void handleLogout()}
+                      className="btn-keycap min-h-[36px] cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10.5px] tracking-wider uppercase"
+                    >
+                      <LogOut className="h-3 w-3" />
+                      <span>{copy.authSignOut}</span>
+                    </button>
+                  </div>
                 </div>
               )}
 

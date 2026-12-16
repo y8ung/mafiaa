@@ -20,12 +20,11 @@ import {
   ChevronDown,
   Command,
   Copy,
-  Gamepad2,
-  Gavel,
   GitBranch,
   HelpCircle,
   LayoutGrid,
   LayoutList,
+  Lock,
   Megaphone,
   Mic,
   Pin,
@@ -37,9 +36,7 @@ import {
   Shield,
   Shuffle,
   SlidersHorizontal,
-  Sparkles,
   UserCheck,
-  Users,
   X,
   ZoomIn,
 } from 'lucide-react';
@@ -47,6 +44,7 @@ import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type {
   ActivityStats,
+  AuthStatusPayload,
   CommunityHallPayload,
   CustomRuleItem,
   DiscordScheduledEventItem,
@@ -67,13 +65,14 @@ import { MemberCompareModal } from './MemberCompareModal';
 import { MemberCredentialModal } from './MemberCredentialModal';
 import { MemberTriviaModal } from './MemberTriviaModal';
 import { ModerationPanel } from './ModerationPanel';
+import { ParlorMenuPanel } from './ParlorMenuPanel';
 import { PhysicalButton, PhysicalLink, triggerHaptic } from './PhysicalControl';
 import { RulesPanel } from './RulesPanel';
 import { SquadRandomizerModal } from './SquadRandomizerModal';
 import { TopActivePanel } from './TopActivePanel';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
-export type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'hall' | 'rules' | 'mod';
+export type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'hall' | 'games' | 'rules' | 'mod';
 type RosterSortMode = 'rank' | 'voice' | 'active';
 type RosterViewMode = 'list' | 'grid' | 'hierarchy';
 type PresenceFilterMode = 'all' | 'online' | 'voice';
@@ -86,6 +85,8 @@ interface ScrollArtifactProps {
   isRefreshing?: boolean;
   hasError?: boolean;
   isAdmin?: boolean;
+  authStatus?: AuthStatusPayload;
+  onAuthChanged?: () => Promise<AuthStatusPayload | null>;
   requestedModTick?: number;
   requestedTab?: ScrollSectionTab | null;
   requestedTabTick?: number;
@@ -1356,6 +1357,8 @@ export function ScrollArtifact({
   isRefreshing = false,
   hasError = false,
   isAdmin = false,
+  authStatus,
+  onAuthChanged,
   requestedModTick = 0,
   requestedTab = null,
   requestedTabTick = 0,
@@ -1416,10 +1419,25 @@ export function ScrollArtifact({
     return saved && /^\d{17,20}$/.test(saved) ? saved : null;
   });
 
+  const canAccessHall = Boolean(
+    authStatus?.connected &&
+      authStatus?.user?.authMethod === 'discord_oauth' &&
+      authStatus?.inServer,
+  );
+
   const fetchCommunityHall = async () => {
+    if (!canAccessHall) {
+      setCommunityHall({ salutes: {}, tributes: [], polls: [], suggestions: [], checkIns: [] });
+      return;
+    }
     try {
-      const res = await fetch('/api/community/hall');
-      if (!res.ok) return;
+      const res = await fetch('/api/community/hall', { credentials: 'include' });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          setCommunityHall({ salutes: {}, tributes: [], polls: [], suggestions: [], checkIns: [] });
+        }
+        return;
+      }
       const data = (await res.json()) as CommunityHallPayload;
       if (data && typeof data === 'object' && Array.isArray(data.polls) && Array.isArray(data.tributes)) {
         setCommunityHall(data);
@@ -1431,12 +1449,14 @@ export function ScrollArtifact({
   useEffect(() => {
     if (!isOpen) return;
     void fetchCommunityHall();
-  }, [isOpen]);
+  }, [isOpen, canAccessHall]);
 
   const handleSaluteMember = async (memberId: string) => {
+    if (!canAccessHall) return;
     try {
       const res = await fetch('/api/community/salute', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targetMemberId: memberId }),
       });
@@ -2662,10 +2682,12 @@ export function ScrollArtifact({
         : activeTab === 'chronicle'
           ? 'hall'
           : activeTab === 'hall'
-            ? 'rules'
-            : activeTab === 'rules' && isAdmin
-              ? 'mod'
-              : 'roster';
+            ? 'games'
+            : activeTab === 'games'
+              ? 'rules'
+              : activeTab === 'rules' && isAdmin
+                ? 'mod'
+                : 'roster';
 
   const nextChapterLabel =
     nextChapterTab === 'roster'
@@ -2676,9 +2698,11 @@ export function ScrollArtifact({
           ? copy.tabChronicle
           : nextChapterTab === 'hall'
             ? copy.tabCommunityHall
-            : nextChapterTab === 'mod'
-              ? copy.tabModeration
-              : copy.tabRules;
+            : nextChapterTab === 'games'
+              ? copy.tabGamesMenu
+              : nextChapterTab === 'mod'
+                ? copy.tabModeration
+                : copy.tabRules;
 
   const handleAdvanceChapter = () => {
     const next = nextChapterTab;
@@ -3121,12 +3145,13 @@ export function ScrollArtifact({
           lower === '3' ||
           lower === '4' ||
           lower === '5' ||
-          (isAdmin && lower === '6')
+          lower === '6' ||
+          (isAdmin && lower === '7')
         ) {
           e.preventDefault();
           const tabs: ScrollSectionTab[] = isAdmin
-            ? ['roster', 'active', 'chronicle', 'hall', 'rules', 'mod']
-            : ['roster', 'active', 'chronicle', 'hall', 'rules'];
+            ? ['roster', 'active', 'chronicle', 'hall', 'games', 'rules', 'mod']
+            : ['roster', 'active', 'chronicle', 'hall', 'games', 'rules'];
           const nextIdx = Number(lower) - 1;
           const prevIdx = tabs.indexOf(activeTab);
           const nextTab = tabs[nextIdx];
@@ -4547,8 +4572,8 @@ export function ScrollArtifact({
                   className="mt-5 flex flex-wrap items-center justify-center gap-4 sm:mt-6 sm:gap-7"
                   onKeyDown={(e) => {
                     const tabs: ScrollSectionTab[] = isAdmin
-                      ? ['roster', 'active', 'chronicle', 'hall', 'rules', 'mod']
-                      : ['roster', 'active', 'chronicle', 'hall', 'rules'];
+                      ? ['roster', 'active', 'chronicle', 'hall', 'games', 'rules', 'mod']
+                      : ['roster', 'active', 'chronicle', 'hall', 'games', 'rules'];
                     const idx = tabs.indexOf(activeTab);
                     const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
                     const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
@@ -4579,9 +4604,10 @@ export function ScrollArtifact({
                     {
                       id: 'hall',
                       label: copy.tabCommunityHall,
-                      liveCount: communityHall.tributes.length,
+                      liveCount: canAccessHall ? communityHall.tributes.length : 0,
                       isMod: false,
                     },
+                    { id: 'games', label: copy.tabGamesMenu, liveCount: 0, isMod: false },
                     { id: 'rules', label: copy.tabRules, liveCount: 0, isMod: false },
                     ...(isAdmin
                       ? [{ id: 'mod' as const, label: copy.tabModeration, liveCount: 0, isMod: true }]
@@ -4594,8 +4620,8 @@ export function ScrollArtifact({
                   }>).map((tab, tabIdx) => {
                     const selected = activeTab === tab.id;
                     const tabOrder: ScrollSectionTab[] = isAdmin
-                      ? ['roster', 'active', 'chronicle', 'hall', 'rules', 'mod']
-                      : ['roster', 'active', 'chronicle', 'hall', 'rules'];
+                      ? ['roster', 'active', 'chronicle', 'hall', 'games', 'rules', 'mod']
+                      : ['roster', 'active', 'chronicle', 'hall', 'games', 'rules'];
                     return (
                       <button
                         key={tab.id}
@@ -4622,6 +4648,9 @@ export function ScrollArtifact({
                         }`}
                       >
                         {tab.isMod && <Shield className="h-3 w-3" aria-hidden="true" />}
+                        {tab.id === 'hall' && !canAccessHall && (
+                          <Lock className="h-2.5 w-2.5 opacity-75" aria-hidden="true" />
+                        )}
                         <span>{tab.label}</span>
                         {tab.liveCount > 0 && (
                           <span className="inline-flex items-center gap-1 font-mono text-[10px] text-neutral-700 tabular-nums dark:text-neutral-300">
@@ -4713,6 +4742,8 @@ export function ScrollArtifact({
                       members={members}
                       hall={communityHall}
                       isAdmin={isAdmin}
+                      authStatus={authStatus}
+                      onAuthChanged={onAuthChanged}
                       onRefreshHall={fetchCommunityHall}
                       onSaluteMember={handleSaluteMember}
                       onInspectCredential={(m) => setCredentialMember(m)}
@@ -4722,6 +4753,44 @@ export function ScrollArtifact({
                         setChapterDir(-1);
                         setActiveTab('roster');
                         soundEngine.playParchmentFlip(false);
+                      }}
+                    />
+                  </motion.div>
+                ) : activeTab === 'games' ? (
+                  <motion.div
+                    key="panel-games"
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <ParlorMenuPanel
+                      lang={lang}
+                      members={members}
+                      onOpenArcade={() => setIsArcadeModalOpen(true)}
+                      onOpenMafiaNight={() => setIsMafiaNightModalOpen(true)}
+                      onOpenTrivia={() => setIsTriviaModalOpen(true)}
+                      onOpenSquads={() => setIsSquadModalOpen(true)}
+                      onInspectMember={(m) => setCredentialMember(m)}
+                      onJumpToMember={(m) => {
+                        setChapterDir(-1);
+                        setActiveTab('roster');
+                        if (rosterView === 'hierarchy') {
+                          setCollapsedTiers((prev) => ({
+                            ...prev,
+                            [m.primaryRole?.trim() || 'Associate']: false,
+                          }));
+                        }
+                        setExpandedId(m.id);
+                        setSpotlightId(m.id);
+                        window.setTimeout(() => {
+                          document
+                            .getElementById(`roster-member-${m.id}`)
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 85);
+                        window.setTimeout(() => {
+                          setSpotlightId((cur) => (cur === m.id ? null : cur));
+                        }, 2000);
                       }}
                     />
                   </motion.div>
@@ -5032,79 +5101,6 @@ export function ScrollArtifact({
                               >
                                 <UserCheck className="h-3 w-3" aria-hidden="true" />
                                 <span>{copy.myPassBtnLabel}</span>
-                              </button>
-                            )}
-
-                            {members.length >= 2 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(6);
-                                  soundEngine.playDrawerShift(true);
-                                  setIsSquadModalOpen(true);
-                                }}
-                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-                              >
-                                <Users className="h-3 w-3" aria-hidden="true" />
-                                <span>{copy.squadsBtnLabel}</span>
-                              </button>
-                            )}
-
-                            {members.length >= 4 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  triggerHaptic(6);
-                                  soundEngine.playDrawerShift(true);
-                                  setIsTriviaModalOpen(true);
-                                }}
-                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-                              >
-                                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                                <span>{copy.triviaBtnLabel}</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(6);
-                                soundEngine.playDrawerShift(true);
-                                setIsArcadeModalOpen(true);
-                              }}
-                              className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-                            >
-                              <Gamepad2 className="h-3 w-3" aria-hidden="true" />
-                              <span>{copy.arcadeBtnLabel}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                triggerHaptic(6);
-                                soundEngine.playGavelStrike(true);
-                                setIsMafiaNightModalOpen(true);
-                              }}
-                              className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-                            >
-                              <Gavel className="h-3 w-3" aria-hidden="true" />
-                              <span>{copy.mafiaNightBtnLabel}</span>
-                            </button>
-
-                            {filteredMembers.length > 1 && (
-                              <button
-                                type="button"
-                                disabled={isDrawingMember}
-                                onClick={triggerDrawMember}
-                                className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 disabled:cursor-wait disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
-                              >
-                                <Shuffle
-                                  className={`h-3 w-3 ${isDrawingMember ? 'animate-spin' : ''}`}
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {isDrawingMember ? copy.drawingMemberLabel : copy.randomSpotlightLabel}
-                                </span>
                               </button>
                             )}
 
@@ -6128,9 +6124,9 @@ export function ScrollArtifact({
         lang={lang}
         guildName={guildName}
         claimedMemberId={claimedMemberId}
-        salutesCount={credentialMember ? (communityHall.salutes[credentialMember.id] ?? 0) : 0}
+        salutesCount={canAccessHall && credentialMember ? (communityHall.salutes[credentialMember.id] ?? 0) : 0}
         onToggleClaimSelf={toggleClaimSelf}
-        onSaluteMember={handleSaluteMember}
+        onSaluteMember={canAccessHall ? handleSaluteMember : undefined}
         onClose={() => setCredentialMember(null)}
       />
       <MemberCompareModal
