@@ -4,6 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   BookOpen,
+  Gamepad2,
+  Gavel,
   History,
   Mic,
   Moon,
@@ -22,7 +24,7 @@ import type { SyndicateMember } from '../types/roster';
 import { soundEngine } from '../utils/soundEngine';
 import { triggerHaptic } from './PhysicalControl';
 
-type PaletteTab = 'roster' | 'activity' | 'chronicle' | 'rules' | 'moderation';
+type PaletteTab = 'roster' | 'activity' | 'chronicle' | 'hall' | 'rules' | 'moderation';
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -39,6 +41,8 @@ interface CommandPaletteModalProps {
   onToggleSound: () => void;
   onOpenSettings: () => void;
   onToggleLoupe: () => void;
+  onOpenArcade?: () => void;
+  onOpenMafiaNight?: () => void;
 }
 
 interface PaletteEntry {
@@ -66,6 +70,8 @@ export function CommandPaletteModal({
   onToggleSound,
   onOpenSettings,
   onToggleLoupe,
+  onOpenArcade,
+  onOpenMafiaNight,
 }: CommandPaletteModalProps) {
   const copy = getCopy(lang);
   const prefersReducedMotion = useReducedMotion();
@@ -121,6 +127,17 @@ export function CommandPaletteModal({
         },
       },
       {
+        key: 'tab-hall',
+        kind: 'action',
+        label: copy.tabCommunityHall,
+        sublabel: copy.hallHeading,
+        icon: Mic,
+        run: () => {
+          onSwitchTab('hall');
+          onClose();
+        },
+      },
+      {
         key: 'tab-rules',
         kind: 'action',
         label: copy.tabRules,
@@ -168,6 +185,36 @@ export function CommandPaletteModal({
           onClose();
         },
       },
+      ...(onOpenArcade
+        ? [
+            {
+              key: 'act-arcade',
+              kind: 'action' as const,
+              label: copy.arcadeBtnLabel,
+              sublabel: copy.arcadeModalTitle,
+              icon: Gamepad2,
+              run: () => {
+                onClose();
+                onOpenArcade();
+              },
+            },
+          ]
+        : []),
+      ...(onOpenMafiaNight
+        ? [
+            {
+              key: 'act-mafia',
+              kind: 'action' as const,
+              label: copy.mafiaNightBtnLabel,
+              sublabel: copy.mafiaNightModalTitle,
+              icon: Gavel,
+              run: () => {
+                onClose();
+                onOpenMafiaNight();
+              },
+            },
+          ]
+        : []),
       {
         key: 'act-theme',
         kind: 'action',

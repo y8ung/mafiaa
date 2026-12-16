@@ -140,6 +140,24 @@ import {
   type ScheduledDispatchRecurrence,
   type ServerAnnouncement,
 } from './server/moderation.ts';
+import {
+  addCommunityCheckIn,
+  addCommunitySuggestion,
+  addCommunityTribute,
+  addMemberSalute,
+  castCommunityPollVote,
+  createCommunityPoll,
+  getPublicCommunityHall,
+  loadCommunityStore,
+  removeCommunityCheckIn,
+  removeCommunityPoll,
+  removeCommunitySuggestion,
+  removeCommunityTribute,
+  setCommunitySuggestionStatus,
+  toggleCommunityPollClosed,
+  toggleTributePin,
+  upvoteCommunitySuggestion,
+} from './server/community.ts';
 
 export interface SyndicateMember {
   id: string;
@@ -2116,7 +2134,12 @@ function startScheduledDispatchLoop(): void {
 }
 
 async function startServer() {
-  await Promise.all([loadVoiceStats(), loadMessageStats(), loadModerationStores()]);
+  await Promise.all([
+    loadVoiceStats(),
+    loadMessageStats(),
+    loadModerationStores(),
+    loadCommunityStore(),
+  ]);
   const initialRoster = await readRoster();
   knownRosterMemberIds = new Set(initialRoster.members.map((m) => m.id));
   startDiscordVoiceGateway();
@@ -5486,6 +5509,270 @@ async function startServer() {
         detail: `Revoked temporary role: ${existing.roleName}`,
       });
       res.json({ ok: true });
+    },
+  );
+
+  // Public Community Hall routes (salutes, guestbook tributes, community ballots)
+  const communityRateHits = new Map<string, number>();
+
+  app.get('/api/community/hall', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getPublicCommunityHall());
+  });
+
+  app.post('/api/community/salute', requireAllowedOrigin, async (req, res) => {
+    const targetMemberId = cleanModText(req.body?.targetMemberId, 32);
+    if (!isValidDiscordSnowflake(targetMemberId)) {
+      res.status(400).json({ error: 'Invalid member ID.' });
+      return;
+    }
+    const rateKey = `salute:${getClientRateKey(req)}:${targetMemberId}`;
+    const lastHit = communityRateHits.get(rateKey) ?? 0;
+    if (Date.now() - lastHit < 4_000) {
+      res.status(429).json({ error: 'Please wait a moment before saluting this member again.' });
+      return;
+    }
+    communityRateHits.set(rateKey, Date.now());
+    const count = await addMemberSalute(targetMemberId);
+    res.json({ ok: true, targetMemberId, count });
+  });
+
+  app.post('/api/community/tribute', requireAllowedOrigin, async (req, res) => {
+    const rateKey = `tribute:${getClientRateKey(req)}`;
+    const lastHit = communityRateHits.get(rateKey) ?? 0;
+    if (Date.now() - lastHit < 10_000) {
+      res.status(429).json({ error: 'Please wait a few seconds before posting another note.' });
+      return;
+    }
+    const authorName = cleanModText(req.body?.authorName, 40);
+    const message = cleanModText(req.body?.message, 260);
+    const targetMemberIdRaw = cleanModText(req.body?.targetMemberId, 32);
+    const targetMemberId = isValidDiscordSnowflake(targetMemberIdRaw) ? targetMemberIdRaw : null;
+    const roster = await readRoster();
+    const matchedMember = targetMemberId
+      ? roster.members.find((m) => m.id === targetMemberId) ?? null
+      : null;
+
+    try {
+      const entry = await addCommunityTribute({
+        authorName,
+        message,
+        targetMemberId: matchedMember?.id ?? targetMemberId,
+        targetMemberName: matchedMember?.displayName ?? null,
+      });
+      communityRateHits.set(rateKey, Date.now());
+      res.json({ ok: true, entry });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to post note.' });
+    }
+  });
+
+  app.post('/api/community/poll/vote', requireAllowedOrigin, async (req, res) => {
+    const pollId = cleanModText(req.body?.pollId, 64);
+    const optionId = cleanModText(req.body?.optionId, 64);
+    const voterToken = cleanModText(req.body?.voterToken, 64);
+    const voterKey = voterToken
+      ? `tok:${voterToken}`
+      : `ip:${getClientRateKey(req)}`;
+    try {
+      const poll = await castCommunityPollVote({ pollId, optionId, voterKey });
+      res.json({ ok: true, poll });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Vote failed.' });
+    }
+  });
+
+  app.post(
+    '/api/mod/community/poll',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const question = cleanModText(req.body?.question, 140);
+      const options = Array.isArray(req.body?.options)
+        ? req.body.options.map((item: unknown) => cleanModText(item, 64))
+        : [];
+      try {
+        const poll = await createCommunityPoll({
+          question,
+          options,
+          createdBy: getActorName(req),
+        });
+        res.json({ ok: true, poll });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create ballot.' });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/mod/community/poll/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const pollId = cleanModText(req.params['id'], 64);
+      try {
+        const poll = await toggleCommunityPollClosed(pollId);
+        res.json({ ok: true, poll });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Ballot not found.' });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/mod/community/poll/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const pollId = cleanModText(req.params['id'], 64);
+      try {
+        await removeCommunityPoll(pollId);
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Ballot not found.' });
+      }
+    },
+  );
+
+  app.patch(
+    '/api/mod/community/tribute/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const tributeId = cleanModText(req.params['id'], 64);
+      try {
+        const pinned = await toggleTributePin(tributeId);
+        res.json({ ok: true, pinned });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Note not found.' });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/mod/community/tribute/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const tributeId = cleanModText(req.params['id'], 64);
+      try {
+        await removeCommunityTribute(tributeId);
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Note not found.' });
+      }
+    },
+  );
+
+  app.post('/api/community/suggestion', requireAllowedOrigin, async (req, res) => {
+    const rateKey = `suggestion:${getClientRateKey(req)}`;
+    const lastHit = communityRateHits.get(rateKey) ?? 0;
+    if (Date.now() - lastHit < 10_000) {
+      res.status(429).json({ error: 'Please wait a few seconds before posting another idea.' });
+      return;
+    }
+    const title = cleanModText(req.body?.title, 180);
+    const authorName = cleanModText(req.body?.authorName, 36);
+    const rawCat = cleanModText(req.body?.category, 16);
+    const category =
+      rawCat === 'event' || rawCat === 'discord' || rawCat === 'website'
+        ? rawCat
+        : 'general';
+
+    try {
+      const suggestion = await addCommunitySuggestion({ title, category, authorName });
+      communityRateHits.set(rateKey, Date.now());
+      res.json({ ok: true, suggestion });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to post idea.' });
+    }
+  });
+
+  app.post('/api/community/suggestion/vote', requireAllowedOrigin, async (req, res) => {
+    const suggestionId = cleanModText(req.body?.suggestionId, 64);
+    const voterToken = cleanModText(req.body?.voterToken, 64);
+    const voterKey = voterToken
+      ? `tok:${voterToken}`
+      : `ip:${getClientRateKey(req)}`;
+    try {
+      const suggestion = await upvoteCommunitySuggestion({ suggestionId, voterKey });
+      res.json({ ok: true, suggestion });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to support idea.' });
+    }
+  });
+
+  app.patch(
+    '/api/mod/community/suggestion/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const suggestionId = cleanModText(req.params['id'], 64);
+      const rawStatus = cleanModText(req.body?.status, 16);
+      const status =
+        rawStatus === 'planned' || rawStatus === 'done' ? rawStatus : 'open';
+      try {
+        const suggestion = await setCommunitySuggestionStatus(suggestionId, status);
+        res.json({ ok: true, suggestion });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Suggestion not found.' });
+      }
+    },
+  );
+
+  app.delete(
+    '/api/mod/community/suggestion/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const suggestionId = cleanModText(req.params['id'], 64);
+      try {
+        await removeCommunitySuggestion(suggestionId);
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Suggestion not found.' });
+      }
+    },
+  );
+
+  app.post('/api/community/checkin', requireAllowedOrigin, async (req, res) => {
+    const rateKey = `checkin:${getClientRateKey(req)}`;
+    const lastHit = communityRateHits.get(rateKey) ?? 0;
+    if (Date.now() - lastHit < 6_000) {
+      res.status(429).json({ error: 'Please wait a few seconds before updating check-in.' });
+      return;
+    }
+    const name = cleanModText(req.body?.name, 36);
+    const note = cleanModText(req.body?.note, 90);
+    const rawMood = cleanModText(req.body?.mood, 16);
+    const mood =
+      rawMood === 'lfg' || rawMood === 'voice' || rawMood === 'mafia' || rawMood === 'studying'
+        ? rawMood
+        : 'chill';
+    const memberIdRaw = cleanModText(req.body?.memberId, 32);
+    const memberId = isValidDiscordSnowflake(memberIdRaw) ? memberIdRaw : null;
+
+    try {
+      const checkIn = await addCommunityCheckIn({ name, mood, note, memberId });
+      communityRateHits.set(rateKey, Date.now());
+      res.json({ ok: true, checkIn });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Check-in failed.' });
+    }
+  });
+
+  app.delete(
+    '/api/mod/community/checkin/:id',
+    requireAllowedOrigin,
+    requireAdminSession,
+    async (req, res) => {
+      const checkInId = cleanModText(req.params['id'], 64);
+      try {
+        await removeCommunityCheckIn(checkInId);
+        res.json({ ok: true });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'Check-in not found.' });
+      }
     },
   );
 

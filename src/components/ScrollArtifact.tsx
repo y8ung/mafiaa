@@ -20,6 +20,8 @@ import {
   ChevronDown,
   Command,
   Copy,
+  Gamepad2,
+  Gavel,
   GitBranch,
   HelpCircle,
   LayoutGrid,
@@ -45,6 +47,7 @@ import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type {
   ActivityStats,
+  CommunityHallPayload,
   CustomRuleItem,
   DiscordScheduledEventItem,
   ServerAnnouncement,
@@ -56,7 +59,10 @@ import { getLocalPointerCoords, getLocalPointerPercent, type LocalRipplePoint } 
 import { soundEngine } from '../utils/soundEngine';
 import { ArchivalLoupe } from './ArchivalLoupe';
 import { ChroniclePanel } from './ChroniclePanel';
+import { CommunityHallPanel } from './CommunityHallPanel';
 import { DeskGuideModal } from './DeskGuideModal';
+import { FamilyArcadeModal } from './FamilyArcadeModal';
+import { MafiaNightModal } from './MafiaNightModal';
 import { MemberCompareModal } from './MemberCompareModal';
 import { MemberCredentialModal } from './MemberCredentialModal';
 import { MemberTriviaModal } from './MemberTriviaModal';
@@ -67,7 +73,7 @@ import { SquadRandomizerModal } from './SquadRandomizerModal';
 import { TopActivePanel } from './TopActivePanel';
 import fedoraSeal from '../assets/images/mafia_fedora_seal_1796937278161.jpg';
 
-export type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'rules' | 'mod';
+export type ScrollSectionTab = 'roster' | 'active' | 'chronicle' | 'hall' | 'rules' | 'mod';
 type RosterSortMode = 'rank' | 'voice' | 'active';
 type RosterViewMode = 'list' | 'grid' | 'hierarchy';
 type PresenceFilterMode = 'all' | 'online' | 'voice';
@@ -85,6 +91,8 @@ interface ScrollArtifactProps {
   requestedTabTick?: number;
   drawRandomTick?: number;
   toggleLoupeTick?: number;
+  openArcadeTick?: number;
+  openMafiaNightTick?: number;
   initialMemberId?: string | null;
   onClearInitialMember?: () => void;
   guildName?: string;
@@ -502,23 +510,26 @@ function RosterMemberRow({
     }
   };
 
+  const shouldStaggerRow = index < 12;
+
   return (
     <motion.li
       id={`roster-member-${member.id}`}
-      initial={{ opacity: 0, y: 16, scale: 0.985 }}
+      initial={shouldStaggerRow ? { opacity: 0, y: 10 } : false}
       animate={
         isOpen
           ? {
               opacity: 1,
               y: 0,
-              scale: 1,
-              transition: {
-                duration: 0.44,
-                delay: Math.min(0.18 + index * 0.032, 0.56),
-                ease: [0.22, 1, 0.36, 1],
-              },
+              transition: shouldStaggerRow
+                ? {
+                    duration: 0.28,
+                    delay: Math.min(0.04 + index * 0.014, 0.2),
+                    ease: [0.22, 1, 0.36, 1],
+                  }
+                : { duration: 0.16 },
             }
-          : { opacity: 0, y: 14, scale: 0.985, transition: { duration: 0.18 } }
+          : { opacity: 0, transition: { duration: 0.12 } }
       }
       className={`relative overflow-hidden ${isLeader ? 'border-b border-double border-neutral-300 dark:border-neutral-700' : ''} ${
         isSpotlighted ? 'bg-neutral-950/[0.045] transition-colors duration-500 dark:bg-white/[0.045]' : ''
@@ -1105,13 +1116,19 @@ function RosterGridCard({
     }
   };
 
+  const shouldStaggerCard = index < 12;
+
   return (
     <motion.article
       id={`roster-member-${member.id}`}
       ref={cardRef}
-      initial={{ opacity: 0, y: 12 }}
+      initial={shouldStaggerCard ? { opacity: 0, y: 10 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: Math.min(index * 0.025, 0.25), ease: [0.22, 1, 0.36, 1] }}
+      transition={
+        shouldStaggerCard
+          ? { duration: 0.26, delay: Math.min(index * 0.02, 0.2), ease: [0.22, 1, 0.36, 1] }
+          : { duration: 0.16 }
+      }
       onPointerMove={(e) => {
         if (!enable3D && !enableSpotlight) return;
         const { xPct, yPct } = getLocalPointerPercent(e, cardRef.current);
@@ -1344,6 +1361,8 @@ export function ScrollArtifact({
   requestedTabTick = 0,
   drawRandomTick = 0,
   toggleLoupeTick = 0,
+  openArcadeTick = 0,
+  openMafiaNightTick = 0,
   initialMemberId = null,
   onClearInitialMember,
   guildName = 'Mafia Family',
@@ -1384,11 +1403,57 @@ export function ScrollArtifact({
   const [isDeskGuideOpen, setIsDeskGuideOpen] = useState(false);
   const [isSquadModalOpen, setIsSquadModalOpen] = useState(false);
   const [isTriviaModalOpen, setIsTriviaModalOpen] = useState(false);
+  const [isArcadeModalOpen, setIsArcadeModalOpen] = useState(false);
+  const [isMafiaNightModalOpen, setIsMafiaNightModalOpen] = useState(false);
+  const [communityHall, setCommunityHall] = useState<CommunityHallPayload>({
+    salutes: {},
+    tributes: [],
+    polls: [],
+  });
   const [claimedMemberId, setClaimedMemberId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const saved = window.localStorage.getItem('mafia-my-member-id');
     return saved && /^\d{17,20}$/.test(saved) ? saved : null;
   });
+
+  const fetchCommunityHall = async () => {
+    try {
+      const res = await fetch('/api/community/hall');
+      if (!res.ok) return;
+      const data = (await res.json()) as CommunityHallPayload;
+      if (data && typeof data === 'object' && Array.isArray(data.polls) && Array.isArray(data.tributes)) {
+        setCommunityHall(data);
+      }
+    } catch {
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void fetchCommunityHall();
+  }, [isOpen]);
+
+  const handleSaluteMember = async (memberId: string) => {
+    try {
+      const res = await fetch('/api/community/salute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetMemberId: memberId }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok?: boolean; count?: number };
+      soundEngine.playRuleStamp();
+      triggerHaptic(10);
+      if (typeof data.count === 'number') {
+        const nextCount = data.count;
+        setCommunityHall((prev) => ({
+          ...prev,
+          salutes: { ...prev.salutes, [memberId]: nextCount },
+        }));
+      }
+    } catch {
+    }
+  };
 
   const claimedMember = useMemo(
     () => (claimedMemberId ? members.find((m) => m.id === claimedMemberId) ?? null : null),
@@ -1450,7 +1515,6 @@ export function ScrollArtifact({
   const [sheetRipples, setSheetRipples] = useState<LocalRipplePoint[]>([]);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [timeTick, setTimeTick] = useState(0);
   const [isPressed, setIsPressed] = useState(false);
   const [isPullReady, setIsPullReady] = useState(false);
@@ -1559,6 +1623,8 @@ export function ScrollArtifact({
   const rawBookmarkPull = useMotionValue(0);
   const rawPlumbPullY = useMotionValue(0);
   const rawPlumbPullX = useMotionValue(0);
+  const paperSpotX = useMotionValue(420);
+  const paperSpotY = useMotionValue(220);
   const closedFactorTarget = useMotionValue(isOpen ? 0 : 1);
 
   useEffect(() => {
@@ -1649,6 +1715,18 @@ export function ScrollArtifact({
   }, [toggleLoupeTick, isOpen]);
 
   useEffect(() => {
+    if (openArcadeTick > 0 && isOpen) {
+      setIsArcadeModalOpen(true);
+    }
+  }, [openArcadeTick, isOpen]);
+
+  useEffect(() => {
+    if (openMafiaNightTick > 0 && isOpen) {
+      setIsMafiaNightModalOpen(true);
+    }
+  }, [openMafiaNightTick, isOpen]);
+
+  useEffect(() => {
     if (drawRandomTick > 0 && isOpen) {
       setActiveTab('roster');
       const timer = window.setTimeout(() => {
@@ -1713,10 +1791,8 @@ export function ScrollArtifact({
     if (!isOpen) return;
     const id = window.setInterval(() => setTimeTick((n) => n + 1), 30_000);
     const onScroll = () => {
-      const y = window.scrollY;
-      setShowBackToTop(y > 420);
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      setScrollProgress(Math.min(1, Math.max(0, y / maxScroll)));
+      const nextShow = window.scrollY > 420;
+      setShowBackToTop((prev) => (prev === nextShow ? prev : nextShow));
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -1795,27 +1871,22 @@ export function ScrollArtifact({
   const plumbAngleDeg = useTransform([smoothVelocityTilt, smoothX, smoothPlumbPullX], ([vt, sx, px]) =>
     disable3D ? -(px as number) * 0.45 : (vt as number) * 3.4 - (sx as number) * 4.5 - (px as number) * 0.45,
   );
-  const closedFactor = useSpring(closedFactorTarget, { stiffness: 110, damping: 22 });
+  const closedFactor = useSpring(closedFactorTarget, { stiffness: 170, damping: 24 });
 
-  const rotateY = useTransform([smoothX, closedFactor, smoothResizeTiltY], ([v, c, rt]) =>
-    disable3D ? 0 : (isResizing ? 0 : (v as number) * (4.4 + (c as number) * 8.6)) + (rt as number),
+  const rotateY = useTransform([smoothX, closedFactor], ([v, c]) =>
+    disable3D || isResizing ? 0 : (v as number) * 12.5 * (c as number),
   );
-  const rotateX = useTransform(
-    [smoothY, closedFactor, smoothResizeTiltX, smoothVelocityTilt],
-    ([v, c, rt, vt]) =>
-      disable3D
-        ? 0
-        : (isResizing ? 0 : -(v as number) * (3.2 + (c as number) * 6.8) + (1 - (c as number)) * (vt as number)) +
-          (rt as number),
+  const rotateX = useTransform([smoothY, closedFactor], ([v, c]) =>
+    disable3D || isResizing ? 0 : -(v as number) * 9.5 * (c as number),
   );
   const rollZ = useTransform([smoothGyroRoll, closedFactor], ([r, c]) =>
-    disable3D || isResizing ? 0 : (r as number) * (0.9 + (c as number) * 2.0),
+    disable3D || isResizing ? 0 : (r as number) * 2.8 * (c as number),
   );
   const floatX = useTransform([smoothX, closedFactor, smoothResizePullX], ([v, c, rx]) =>
-    disable3D ? 0 : (isResizing ? 0 : (v as number) * (9 + (c as number) * 13)) + (rx as number),
+    disable3D ? 0 : (isResizing ? 0 : (v as number) * 20 * (c as number)) + (rx as number),
   );
   const floatY = useTransform([smoothY, closedFactor, smoothResizePullY], ([v, c, ry]) =>
-    disable3D ? 0 : (isResizing ? 0 : (v as number) * (7 + (c as number) * 11)) + (ry as number),
+    disable3D ? 0 : (isResizing ? 0 : (v as number) * 16 * (c as number)) + (ry as number),
   );
   const captionX = useTransform(smoothX, (v) => (disable3D ? 0 : v * 8));
   const sealPullY = useTransform([smoothPullY, smoothWheelUnfurl, smoothRibbonDragY], ([p, w, r]) =>
@@ -1850,8 +1921,8 @@ export function ScrollArtifact({
   const stageLightSpotBg = useMotionTemplate`radial-gradient(640px circle at ${stageSpotX}% ${stageSpotY}%, rgba(255,255,255,0.72), rgba(255,255,255,0) 68%)`;
   const rodSheenBg = useMotionTemplate`linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.42) ${sheenPercent}%, transparent 100%)`;
   const sealSheenBg = useMotionTemplate`radial-gradient(circle at ${sealSheenX}% ${sealSheenY}%, rgba(255,255,255,0.34), transparent 62%)`;
-  const paperSheenBg = useMotionTemplate`radial-gradient(560px circle at ${sealSheenX}% ${sealSheenY}%, rgba(255,255,255,0.085), transparent 64%)`;
-  const paperLightSheenBg = useMotionTemplate`radial-gradient(560px circle at ${sealSheenX}% ${sealSheenY}%, rgba(12,12,10,0.036), transparent 64%)`;
+  const paperSheenBg = useMotionTemplate`radial-gradient(520px circle at ${paperSpotX}px ${paperSpotY}px, rgba(255,255,255,0.085), transparent 64%)`;
+  const paperLightSheenBg = useMotionTemplate`radial-gradient(520px circle at ${paperSpotX}px ${paperSpotY}px, rgba(12,12,10,0.036), transparent 64%)`;
 
   const closedCoreHeight = useTransform(
     [smoothPullY, smoothWheelUnfurl, closedFactor],
@@ -1861,10 +1932,10 @@ export function ScrollArtifact({
   );
 
   const shadowOffsetX = useTransform([smoothX, closedFactor], ([v, c]) =>
-    disable3D ? 0 : -(v as number) * (11 + (c as number) * 9),
+    disable3D ? 0 : -(v as number) * (2.5 + (c as number) * 16),
   );
   const shadowOffsetY = useTransform([smoothY, closedFactor], ([v, c]) =>
-    disable3D ? 18 : 20 - (v as number) * (8 + (c as number) * 6),
+    disable3D ? 18 : 20 - (v as number) * (2 + (c as number) * 12),
   );
   const dynamicShadow = useMotionTemplate`${shadowOffsetX}px ${shadowOffsetY}px 48px rgba(0,0,0,0.24)`;
 
@@ -2276,11 +2347,10 @@ export function ScrollArtifact({
     const isBottom = state.edge === 'bottom';
     const isCorner = state.edge === 'bottom-left' || state.edge === 'bottom-right';
 
-    // Catch & carry physical 2D pull + 3D paper flex toward pointer
-    rawResizePullX.set(34 * Math.tanh(dx / 170));
-    rawResizePullY.set(26 * Math.tanh(dy / 150));
-    rawResizeTiltY.set(6.5 * Math.tanh(dx / 140));
-    rawResizeTiltX.set(-5.5 * Math.tanh(dy / 140));
+    rawResizePullX.set(14 * Math.tanh(dx / 180));
+    rawResizePullY.set(10 * Math.tanh(dy / 160));
+    rawResizeTiltY.set(0);
+    rawResizeTiltX.set(0);
     soundEngine.updatePhysicalMotion(Math.min(0.08, Math.hypot(dx, dy) / 2800), dx / 300);
 
     let atLimitNow = false;
@@ -2295,18 +2365,14 @@ export function ScrollArtifact({
       setCustomWidthPx(nextWidth);
 
       if (isCorner) {
-        const rawScale = state.startScale + (signedDx + dy) / 760;
-        const maxAllowedScale = Math.min(
-          bounds.maxScale,
-          (typeof window !== 'undefined' ? window.innerWidth - 28 : 1280) / Math.max(nextWidth, 1),
-        );
-        if (rawScale < bounds.minScale || rawScale > maxAllowedScale) {
+        const rawScale = state.startScale + (signedDx + dy * 0.45) / 1450;
+        if (rawScale < bounds.minScale || rawScale > bounds.maxScale) {
           atLimitNow = true;
         }
-        const nextScale = Number(rubberClamp(rawScale, bounds.minScale, maxAllowedScale, 0.035).toFixed(3));
+        const nextScale = Number(rubberClamp(rawScale, bounds.minScale, bounds.maxScale, 0.045).toFixed(3));
         setCustomScale(nextScale);
 
-        const rawExtend = state.startExtend + dy * 0.55;
+        const rawExtend = state.startExtend + dy * 0.65;
         if (rawExtend < bounds.minExtend || rawExtend > bounds.maxExtend) {
           atLimitNow = true;
         }
@@ -2350,7 +2416,6 @@ export function ScrollArtifact({
     setIsResizing(false);
     setActiveResizeEdge(null);
 
-    // Elastic spring-back into strict safe bounds + center rest
     rawResizePullX.set(0);
     rawResizePullY.set(0);
     rawResizeTiltX.set(0);
@@ -2360,7 +2425,7 @@ export function ScrollArtifact({
       prev === null ? null : Math.round(Math.max(bounds.minWidth, Math.min(bounds.maxWidth, prev))),
     );
     setCustomScale((prev) =>
-      Number(Math.max(bounds.minScale, Math.min(bounds.maxScale, prev)).toFixed(2)),
+      Number(Math.max(bounds.minScale, Math.min(bounds.maxScale, prev)).toFixed(3)),
     );
     setCustomExtendPx((prev) =>
       Math.round(Math.max(bounds.minExtend, Math.min(bounds.maxExtend, prev))),
@@ -2391,13 +2456,21 @@ export function ScrollArtifact({
 
   const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (disable3D && !enableSpotlights) return;
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return;
+    const vw = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' && window.innerHeight > 0 ? window.innerHeight : 800;
 
-    const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    const nx = (e.clientX / vw) * 2 - 1;
+    const ny = (e.clientY / vh) * 2 - 1;
     rawPointerX.set(Math.max(-1, Math.min(1, nx)));
     rawPointerY.set(Math.max(-1, Math.min(1, ny)));
+
+    if (isOpen && enableSpotlights && sheetRef.current) {
+      const sheetRect = sheetRef.current.getBoundingClientRect();
+      if (sheetRect.width > 0 && sheetRect.height > 0) {
+        paperSpotX.set(Math.max(0, Math.min(sheetRect.width, e.clientX - sheetRect.left)));
+        paperSpotY.set(Math.max(0, Math.min(sheetRect.height, e.clientY - sheetRect.top)));
+      }
+    }
   };
 
   const handleStagePointerLeave = () => {
@@ -2587,10 +2660,12 @@ export function ScrollArtifact({
       : activeTab === 'active'
         ? 'chronicle'
         : activeTab === 'chronicle'
-          ? 'rules'
-          : activeTab === 'rules' && isAdmin
-            ? 'mod'
-            : 'roster';
+          ? 'hall'
+          : activeTab === 'hall'
+            ? 'rules'
+            : activeTab === 'rules' && isAdmin
+              ? 'mod'
+              : 'roster';
 
   const nextChapterLabel =
     nextChapterTab === 'roster'
@@ -2599,9 +2674,11 @@ export function ScrollArtifact({
         ? copy.tabTopActive
         : nextChapterTab === 'chronicle'
           ? copy.tabChronicle
-          : nextChapterTab === 'mod'
-            ? copy.tabModeration
-            : copy.tabRules;
+          : nextChapterTab === 'hall'
+            ? copy.tabCommunityHall
+            : nextChapterTab === 'mod'
+              ? copy.tabModeration
+              : copy.tabRules;
 
   const handleAdvanceChapter = () => {
     const next = nextChapterTab;
@@ -3043,12 +3120,13 @@ export function ScrollArtifact({
           lower === '2' ||
           lower === '3' ||
           lower === '4' ||
-          (isAdmin && lower === '5')
+          lower === '5' ||
+          (isAdmin && lower === '6')
         ) {
           e.preventDefault();
           const tabs: ScrollSectionTab[] = isAdmin
-            ? ['roster', 'active', 'chronicle', 'rules', 'mod']
-            : ['roster', 'active', 'chronicle', 'rules'];
+            ? ['roster', 'active', 'chronicle', 'hall', 'rules', 'mod']
+            : ['roster', 'active', 'chronicle', 'hall', 'rules'];
           const nextIdx = Number(lower) - 1;
           const prevIdx = tabs.indexOf(activeTab);
           const nextTab = tabs[nextIdx];
@@ -3333,7 +3411,7 @@ export function ScrollArtifact({
 
   const effectiveOpenWidth = customWidthPx ?? 896;
   const isCustomSized =
-    customWidthPx !== null || Math.abs(customScale - 1) > 0.005 || customExtendPx > 0;
+    customWidthPx !== null || Math.abs(customScale - 1) > 0.015 || customExtendPx > 0;
 
   return (
     <div
@@ -3342,8 +3420,10 @@ export function ScrollArtifact({
       onPointerLeave={handleStagePointerLeave}
       onPointerUp={handleStagePointerEnd}
       onPointerCancel={handleStagePointerEnd}
-      className={`perspective-stage relative flex w-full flex-col items-center justify-center px-2.5 pb-12 sm:px-6 sm:pb-16 ${
-        isOpen ? 'min-h-screen pt-3 md:pt-24' : 'min-h-[calc(100vh-8.5rem)] pt-3 md:min-h-screen md:pt-20'
+      className={`${!isOpen && !disable3D ? 'perspective-stage ' : ''}relative flex w-full flex-col items-center px-2.5 pb-12 sm:px-6 sm:pb-16 ${
+        isOpen
+          ? 'min-h-screen justify-start pt-3 md:pt-24'
+          : 'min-h-[calc(100vh-8.5rem)] justify-center pt-3 md:min-h-screen md:pt-20'
       }`}
     >
       <ArchivalLoupe active={isLoupeActive && isOpen} targetRef={sheetRef} />
@@ -3411,33 +3491,30 @@ export function ScrollArtifact({
         animate={{
           opacity: 1,
           y: 0,
-          scale: isPressed ? 0.988 : isOpen ? customScale : 1,
+          scale: isOpen ? (isPressed ? customScale * 0.996 : customScale) : isPressed ? 0.988 : 1,
           maxWidth: isOpen ? effectiveOpenWidth : 576,
         }}
         transition={{
-          opacity: { duration: 0.55, ease: [0.16, 1, 0.3, 1] },
-          y: { duration: 0.6, ease: [0.16, 1, 0.3, 1] },
+          opacity: { duration: 0.45, ease: [0.16, 1, 0.3, 1] },
+          y: { duration: 0.48, ease: [0.16, 1, 0.3, 1] },
           scale: isResizing
-            ? { type: 'spring', stiffness: 460, damping: 32 }
-            : { type: 'spring', stiffness: 260, damping: 20, mass: 0.8 },
+            ? { duration: 0.08, ease: [0.22, 1, 0.36, 1] }
+            : { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
           maxWidth: isResizing
-            ? { type: 'spring', stiffness: 440, damping: 34 }
-            : isCustomSized
-              ? { type: 'spring', stiffness: 250, damping: 21, mass: 0.82 }
-              : { duration: 0.82, ease: [0.16, 1, 0.3, 1] },
+            ? { duration: 0.08, ease: [0.22, 1, 0.36, 1] }
+            : { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
         }}
         style={
           disable3D
             ? { transformOrigin: 'top center' }
             : {
-                transformPerspective: 1400,
                 rotateX,
                 rotateY,
                 rotateZ: rollZ,
                 x: floatX,
                 y: floatY,
                 transformOrigin: 'top center',
-                boxShadow: dynamicShadow,
+                boxShadow: isOpen ? undefined : dynamicShadow,
               }
         }
         className="relative w-full"
@@ -3691,13 +3768,13 @@ export function ScrollArtifact({
                   opacity: 1,
                   transition: {
                     height: {
-                      duration: openedViaWheelRef.current ? 0.78 : 0.96,
-                      delay: openedViaWheelRef.current ? 0 : 0.12,
-                      ease: [0.16, 1, 0.3, 1],
+                      duration: openedViaWheelRef.current ? 0.44 : 0.56,
+                      delay: openedViaWheelRef.current ? 0 : 0.05,
+                      ease: [0.22, 1, 0.36, 1],
                     },
                     opacity: {
-                      duration: 0.45,
-                      delay: openedViaWheelRef.current ? 0 : 0.14,
+                      duration: 0.3,
+                      delay: openedViaWheelRef.current ? 0 : 0.06,
                     },
                   },
                 }
@@ -3705,8 +3782,8 @@ export function ScrollArtifact({
                   height: 0,
                   opacity: 0,
                   transition: {
-                    height: { duration: 0.74, delay: 0.06, ease: [0.4, 0, 0.2, 1] },
-                    opacity: { duration: 0.32, delay: 0.34 },
+                    height: { duration: 0.42, delay: 0.03, ease: [0.32, 0, 0.2, 1] },
+                    opacity: { duration: 0.2, delay: 0.16 },
                   },
                 }
           }
@@ -3719,26 +3796,23 @@ export function ScrollArtifact({
               isOpen
                 ? {
                     y: 0,
-                    scaleY: 1,
                     paddingBottom: customExtendPx > 0 ? 24 + customExtendPx : 24,
+                    transition: {
+                      y: { duration: 0.52, ease: [0.22, 1, 0.36, 1] },
+                      paddingBottom: isResizing
+                        ? { duration: 0.08, ease: [0.22, 1, 0.36, 1] }
+                        : { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
+                    },
                   }
-                : { y: -24, scaleY: 0.94, paddingBottom: 24 }
+                : {
+                    y: -12,
+                    paddingBottom: 24,
+                    transition: {
+                      y: { duration: 0.38, ease: [0.32, 0, 0.2, 1] },
+                      paddingBottom: { duration: 0.2 },
+                    },
+                  }
             }
-            transition={{
-              y: {
-                duration: isOpen ? (openedViaWheelRef.current ? 0.76 : 0.94) : 0.64,
-                delay: isOpen ? (openedViaWheelRef.current ? 0 : 0.12) : 0.04,
-                ease: [0.16, 1, 0.3, 1],
-              },
-              scaleY: {
-                duration: isOpen ? (openedViaWheelRef.current ? 0.76 : 0.94) : 0.64,
-                delay: isOpen ? (openedViaWheelRef.current ? 0 : 0.12) : 0.04,
-                ease: [0.16, 1, 0.3, 1],
-              },
-              paddingBottom: isResizing
-                ? { type: 'spring', stiffness: 460, damping: 34 }
-                : { type: 'spring', stiffness: 250, damping: 20, mass: 0.8 },
-            }}
             onPointerDown={(e) => {
               if (!isOpen || !sheetRef.current || e.isPrimary === false) return;
               const target = e.target as HTMLElement | null;
@@ -4473,8 +4547,8 @@ export function ScrollArtifact({
                   className="mt-5 flex flex-wrap items-center justify-center gap-4 sm:mt-6 sm:gap-7"
                   onKeyDown={(e) => {
                     const tabs: ScrollSectionTab[] = isAdmin
-                      ? ['roster', 'active', 'chronicle', 'rules', 'mod']
-                      : ['roster', 'active', 'chronicle', 'rules'];
+                      ? ['roster', 'active', 'chronicle', 'hall', 'rules', 'mod']
+                      : ['roster', 'active', 'chronicle', 'hall', 'rules'];
                     const idx = tabs.indexOf(activeTab);
                     const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
                     const prevKey = isRtl ? 'ArrowRight' : 'ArrowLeft';
@@ -4502,6 +4576,12 @@ export function ScrollArtifact({
                       isMod: false,
                     },
                     { id: 'chronicle', label: copy.tabChronicle, liveCount: 0, isMod: false },
+                    {
+                      id: 'hall',
+                      label: copy.tabCommunityHall,
+                      liveCount: communityHall.tributes.length,
+                      isMod: false,
+                    },
                     { id: 'rules', label: copy.tabRules, liveCount: 0, isMod: false },
                     ...(isAdmin
                       ? [{ id: 'mod' as const, label: copy.tabModeration, liveCount: 0, isMod: true }]
@@ -4514,8 +4594,8 @@ export function ScrollArtifact({
                   }>).map((tab, tabIdx) => {
                     const selected = activeTab === tab.id;
                     const tabOrder: ScrollSectionTab[] = isAdmin
-                      ? ['roster', 'active', 'chronicle', 'rules', 'mod']
-                      : ['roster', 'active', 'chronicle', 'rules'];
+                      ? ['roster', 'active', 'chronicle', 'hall', 'rules', 'mod']
+                      : ['roster', 'active', 'chronicle', 'hall', 'rules'];
                     return (
                       <button
                         key={tab.id}
@@ -4620,6 +4700,31 @@ export function ScrollArtifact({
                       }}
                     />
                   </motion.div>
+                ) : activeTab === 'hall' ? (
+                  <motion.div
+                    key="panel-hall"
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <CommunityHallPanel
+                      lang={lang}
+                      members={members}
+                      hall={communityHall}
+                      isAdmin={isAdmin}
+                      onRefreshHall={fetchCommunityHall}
+                      onSaluteMember={handleSaluteMember}
+                      onInspectCredential={(m) => setCredentialMember(m)}
+                      onFilterRole={(role) => {
+                        setSelectedRole(role);
+                        setPinnedOnly(false);
+                        setChapterDir(-1);
+                        setActiveTab('roster');
+                        soundEngine.playParchmentFlip(false);
+                      }}
+                    />
+                  </motion.div>
                 ) : activeTab === 'rules' ? (
                   <motion.div
                     key="panel-rules"
@@ -4649,11 +4754,10 @@ export function ScrollArtifact({
                 ) : (
                   <motion.div
                     key="panel-roster"
-                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20, rotateX: -1.5 }}
-                    animate={{ opacity: 1, x: 0, rotateX: 0 }}
-                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14, rotateX: 1.5 }}
-                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    style={{ transformPerspective: 1000, transformOrigin: 'top center' }}
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: (isRtl ? -1 : 1) * chapterDir * 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: (isRtl ? 1 : -1) * chapterDir * 14 }}
+                    transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
                   >
                     {!isLoading && members.length > 0 && (
                       <div className="border-b border-neutral-200 py-4 dark:border-neutral-800">
@@ -4960,6 +5064,32 @@ export function ScrollArtifact({
                                 <span>{copy.triviaBtnLabel}</span>
                               </button>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                soundEngine.playDrawerShift(true);
+                                setIsArcadeModalOpen(true);
+                              }}
+                              className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                            >
+                              <Gamepad2 className="h-3 w-3" aria-hidden="true" />
+                              <span>{copy.arcadeBtnLabel}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                triggerHaptic(6);
+                                soundEngine.playGavelStrike(true);
+                                setIsMafiaNightModalOpen(true);
+                              }}
+                              className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                            >
+                              <Gavel className="h-3 w-3" aria-hidden="true" />
+                              <span>{copy.mafiaNightBtnLabel}</span>
+                            </button>
 
                             {filteredMembers.length > 1 && (
                               <button
@@ -5932,7 +6062,7 @@ export function ScrollArtifact({
           <motion.p
             key="open-caption"
             initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.45, delay: 0.92 } }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.36, delay: 0.34 } }}
             exit={{ opacity: 0, transition: { duration: 0.18 } }}
             className="mt-5 px-2 text-center text-[10px] font-medium tracking-[0.14em] text-neutral-600 uppercase dark:text-neutral-400 sm:mt-6 sm:text-[11px] sm:tracking-[0.2em]"
           >
@@ -5976,17 +6106,16 @@ export function ScrollArtifact({
                   strokeWidth="1.5"
                   className="opacity-15"
                 />
-                <circle
+                <motion.circle
                   cx="22"
                   cy="22"
                   r="19"
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.75"
-                  strokeDasharray={2 * Math.PI * 19}
-                  strokeDashoffset={2 * Math.PI * 19 * (1 - scrollProgress)}
                   strokeLinecap="round"
-                  className="opacity-85 transition-[stroke-dashoffset] duration-150 ease-out"
+                  style={{ pathLength: smoothReadProgress }}
+                  className="opacity-85"
                 />
               </svg>
               <ArrowUp className="relative z-10 h-4 w-4" />
@@ -5999,7 +6128,9 @@ export function ScrollArtifact({
         lang={lang}
         guildName={guildName}
         claimedMemberId={claimedMemberId}
+        salutesCount={credentialMember ? (communityHall.salutes[credentialMember.id] ?? 0) : 0}
         onToggleClaimSelf={toggleClaimSelf}
+        onSaluteMember={handleSaluteMember}
         onClose={() => setCredentialMember(null)}
       />
       <MemberCompareModal
@@ -6032,6 +6163,18 @@ export function ScrollArtifact({
         members={members}
         onClose={() => setIsTriviaModalOpen(false)}
         onInspectMember={(m) => setCredentialMember(m)}
+      />
+      <FamilyArcadeModal
+        open={isArcadeModalOpen}
+        lang={lang}
+        members={members}
+        onClose={() => setIsArcadeModalOpen(false)}
+      />
+      <MafiaNightModal
+        open={isMafiaNightModalOpen}
+        lang={lang}
+        members={members}
+        onClose={() => setIsMafiaNightModalOpen(false)}
       />
       <DeskGuideModal
         open={isDeskGuideOpen}

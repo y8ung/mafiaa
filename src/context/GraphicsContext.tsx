@@ -31,6 +31,10 @@ export interface DeskInstrumentsSettings {
   stamp: boolean;
   focusTimer: boolean;
   scratchpad: boolean;
+  chessClock: boolean;
+  morseKey: boolean;
+  metronome: boolean;
+  soundboard: boolean;
 }
 
 export const DEFAULT_DESK_INSTRUMENTS: DeskInstrumentsSettings = {
@@ -42,6 +46,10 @@ export const DEFAULT_DESK_INSTRUMENTS: DeskInstrumentsSettings = {
   stamp: false,
   focusTimer: false,
   scratchpad: false,
+  chessClock: false,
+  morseKey: false,
+  metronome: false,
+  soundboard: false,
 };
 
 interface GraphicsContextValue {
@@ -178,6 +186,10 @@ function readStoredDeskInstruments(): DeskInstrumentsSettings {
       stamp: parsed.stamp === true,
       focusTimer: parsed.focusTimer === true,
       scratchpad: parsed.scratchpad === true,
+      chessClock: parsed.chessClock === true,
+      morseKey: parsed.morseKey === true,
+      metronome: parsed.metronome === true,
+      soundboard: parsed.soundboard === true,
     };
   } catch {
   }
@@ -252,6 +264,10 @@ export function GraphicsProvider({ children }: { children: ReactNode }) {
       stamp: enabled,
       focusTimer: enabled,
       scratchpad: enabled,
+      chessClock: enabled,
+      morseKey: enabled,
+      metronome: enabled,
+      soundboard: enabled,
     });
   }, []);
 

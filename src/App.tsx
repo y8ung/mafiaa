@@ -5,11 +5,15 @@ import { GraphicsProvider, useGraphics } from './context/GraphicsContext';
 import { ArchivalAtmosphere } from './components/ArchivalAtmosphere';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DeskBrassDie } from './components/DeskBrassDie';
+import { DeskChessClock } from './components/DeskChessClock';
 import { DeskChronometer } from './components/DeskChronometer';
 import { DeskCompass } from './components/DeskCompass';
 import { DeskFocusTimer } from './components/DeskFocusTimer';
+import { DeskMetronome } from './components/DeskMetronome';
+import { DeskMorseKey } from './components/DeskMorseKey';
 import { DeskScratchpad } from './components/DeskScratchpad';
 import { DeskServiceBell } from './components/DeskServiceBell';
+import { DeskSoundboard } from './components/DeskSoundboard';
 import { DeskSyndicateCoin } from './components/DeskSyndicateCoin';
 import { DeskWaxStamp } from './components/DeskWaxStamp';
 import { GraphicsSettingsModal } from './components/GraphicsSettingsModal';
@@ -80,6 +84,8 @@ function AppContent() {
   }>({ tab: 'roster', tick: 0 });
   const [drawRandomTick, setDrawRandomTick] = useState(0);
   const [toggleLoupeTick, setToggleLoupeTick] = useState(0);
+  const [openArcadeTick, setOpenArcadeTick] = useState(0);
+  const [openMafiaNightTick, setOpenMafiaNightTick] = useState(0);
   const [deepLinkMemberId, setDeepLinkMemberId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     const param = new URLSearchParams(window.location.search).get('member')?.trim() ?? '';
@@ -223,7 +229,10 @@ function AppContent() {
     triggerHaptic(7);
     soundEngine.playScrollRollUp();
     setIsOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({
+      top: 0,
+      behavior: window.scrollY > 900 ? 'auto' : 'smooth',
+    });
   };
 
   const handleToggleSound = useCallback(() => {
@@ -550,6 +559,8 @@ function AppContent() {
             requestedTabTick={requestedTabState.tick}
             drawRandomTick={drawRandomTick}
             toggleLoupeTick={toggleLoupeTick}
+            openArcadeTick={openArcadeTick}
+            openMafiaNightTick={openMafiaNightTick}
             initialMemberId={deepLinkMemberId}
             onClearInitialMember={() => setDeepLinkMemberId(null)}
             guildName={roster.guildName}
@@ -585,6 +596,10 @@ function AppContent() {
           {deskInstruments.stamp && <DeskWaxStamp lang={lang} isScrollOpen={isOpen} />}
           {deskInstruments.focusTimer && <DeskFocusTimer lang={lang} isScrollOpen={isOpen} />}
           {deskInstruments.scratchpad && <DeskScratchpad lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.chessClock && <DeskChessClock lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.morseKey && <DeskMorseKey lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.metronome && <DeskMetronome lang={lang} isScrollOpen={isOpen} />}
+          {deskInstruments.soundboard && <DeskSoundboard lang={lang} isScrollOpen={isOpen} />}
         </main>
 
         <OwnerAuthModal
@@ -646,6 +661,20 @@ function AppContent() {
               setIsOpen(true);
             }
             setToggleLoupeTick((n) => n + 1);
+          }}
+          onOpenArcade={() => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            setOpenArcadeTick((n) => n + 1);
+          }}
+          onOpenMafiaNight={() => {
+            if (!isOpen) {
+              soundEngine.playScrollUnfurl();
+              setIsOpen(true);
+            }
+            setOpenMafiaNightTick((n) => n + 1);
           }}
         />
       </div>

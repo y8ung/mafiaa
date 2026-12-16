@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  Activity,
   Bell,
   Check,
   Clock3,
@@ -275,7 +276,11 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                         deskInstruments.die &&
                         deskInstruments.stamp &&
                         deskInstruments.focusTimer &&
-                        deskInstruments.scratchpad;
+                        deskInstruments.scratchpad &&
+                        deskInstruments.chessClock &&
+                        deskInstruments.morseKey &&
+                        deskInstruments.metronome &&
+                        deskInstruments.soundboard;
                       const next = !allEnabled;
                       triggerHaptic(6);
                       soundEngine.playToggleSwitch(next);
@@ -290,7 +295,11 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                     deskInstruments.die &&
                     deskInstruments.stamp &&
                     deskInstruments.focusTimer &&
-                    deskInstruments.scratchpad
+                    deskInstruments.scratchpad &&
+                    deskInstruments.chessClock &&
+                    deskInstruments.morseKey &&
+                    deskInstruments.metronome &&
+                    deskInstruments.soundboard
                       ? copy.deskInstrumentsDisableAll
                       : copy.deskInstrumentsEnableAll}
                   </button>
@@ -346,6 +355,30 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                         title: copy.deskInstrumentScratchpadName,
                         desc: copy.deskInstrumentScratchpadDesc,
                         icon: FileText,
+                      },
+                      {
+                        key: 'chessClock',
+                        title: copy.deskInstrumentChessClockName,
+                        desc: copy.deskInstrumentChessClockDesc,
+                        icon: Clock3,
+                      },
+                      {
+                        key: 'morseKey',
+                        title: copy.deskInstrumentMorseKeyName,
+                        desc: copy.deskInstrumentMorseKeyDesc,
+                        icon: Radio,
+                      },
+                      {
+                        key: 'metronome',
+                        title: copy.deskInstrumentMetronomeName,
+                        desc: copy.deskInstrumentMetronomeDesc,
+                        icon: Activity,
+                      },
+                      {
+                        key: 'soundboard',
+                        title: copy.deskInstrumentSoundboardName,
+                        desc: copy.deskInstrumentSoundboardDesc,
+                        icon: Volume2,
                       },
                     ] as Array<{
                       key: keyof DeskInstrumentsSettings;

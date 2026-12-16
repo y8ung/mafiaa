@@ -1837,6 +1837,53 @@ class ArchivalSoundEngine {
     this.playBrassResonance(ctx, dry, wet, 1174.66, t + 0.09, 0.42, 0.024, 0);
     this.playFeltNote(ctx, dry, wet, 587.33, t + 0.18, 0.46, 0.032, 0.2);
   }
+
+  /** Brass telegraph Morse tone */
+  public playMorseBeep(isDash = false, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const dur = isDash ? 0.19 : 0.07;
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(680, t);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.065, t + 0.008);
+    g.gain.setValueAtTime(0.06, t + Math.max(0.012, dur - 0.014));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    osc.connect(g);
+    this.routeWithPan(ctx, g, dry, wet, panX);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  /** Mechanical chess clock toggle lever clack */
+  public playChessClockSwitch(side: 'a' | 'b', panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    const pitch = side === 'a' ? 310 : 255;
+    this.playWoodKnock(ctx, dry, wet, t, pitch, 0.15, 0.8, panX);
+    this.playBrassResonance(ctx, dry, wet, side === 'a' ? 1280 : 1090, t + 0.004, 0.12, 0.022, panX);
+  }
+
+  /** Mechanical brass metronome escapement tick (beat 1 accented) */
+  public playMetronomeTick(accent = false, panX = 0): void {
+    const graph = this.ensureGraph();
+    if (!graph) return;
+    const { ctx, dry, wet } = graph;
+    const t = ctx.currentTime;
+    this.playWoodKnock(ctx, dry, wet, t, accent ? 540 : 390, accent ? 0.16 : 0.105, 0.9, panX);
+    if (accent) {
+      this.playBrassResonance(ctx, dry, wet, 1520, t + 0.002, 0.09, 0.022, panX);
+    }
+  }
 }
 
 export const soundEngine = new ArchivalSoundEngine();

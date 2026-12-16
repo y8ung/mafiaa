@@ -792,6 +792,184 @@ interface CopyBundle {
   deskScratchpadLabel: string;
   deskScratchpadPlaceholder: string;
   deskScratchpadClearLabel: string;
+  // Community Hall, Salutes, Ballots, Voice Chambers & Archival Cipher
+  tabCommunityHall: string;
+  hallHeading: string;
+  hallSubheading: string;
+  hallVoiceChambersHeading: string;
+  hallVoiceChambersQuiet: string;
+  hallVoiceChambersQuietHint: string;
+  hallVoiceActiveSpeakers: (count: number) => string;
+  hallBallotHeading: string;
+  hallBallotSubheading: string;
+  hallBallotVotesCount: (count: number) => string;
+  hallBallotVotedLabel: string;
+  hallBallotClosedLabel: string;
+  hallBallotCreateBtn: string;
+  hallBallotQuestionPlaceholder: string;
+  hallBallotOptionsPlaceholder: string;
+  hallBallotPublishBtn: string;
+  hallBallotToggleClose: string;
+  hallBallotReopen: string;
+  hallBallotDelete: string;
+  hallGuestbookHeading: string;
+  hallGuestbookSubheading: string;
+  hallGuestbookAuthorPlaceholder: string;
+  hallGuestbookTargetAll: string;
+  hallGuestbookMessagePlaceholder: string;
+  hallGuestbookPostBtn: string;
+  hallGuestbookEmpty: string;
+  hallGuestbookPinned: string;
+  hallGuestbookPinBtn: string;
+  hallGuestbookUnpinBtn: string;
+  hallGuestbookDeleteBtn: string;
+  hallRankAtlasHeading: string;
+  hallRankAtlasSubheading: string;
+  hallCipherHeading: string;
+  hallCipherSubheading: string;
+  hallCipherModeCaesar: string;
+  hallCipherModeAtbash: string;
+  hallCipherModeAbjad: string;
+  hallCipherEncodeLabel: string;
+  hallCipherDecodeLabel: string;
+  hallCipherShiftLabel: string;
+  hallCipherInputPlaceholder: string;
+  hallCipherSwapBtn: string;
+  hallCipherCopySealed: string;
+  hallCipherAbjadTotalLabel: (total: number) => string;
+  hallSaluteBtnLabel: string;
+  hallSalutedLabel: string;
+  hallSalutesCount: (count: number) => string;
+  hallCopyProfileLink: string;
+  hallTopSalutedHeading: string;
+  // Community Suggestions & Anniversary Radar
+  hallSuggestionsHeading: string;
+  hallSuggestionsSubheading: string;
+  hallSuggestionCatAll: string;
+  hallSuggestionCatEvent: string;
+  hallSuggestionCatDiscord: string;
+  hallSuggestionCatWebsite: string;
+  hallSuggestionCatGeneral: string;
+  hallSuggestionStatusOpen: string;
+  hallSuggestionStatusPlanned: string;
+  hallSuggestionStatusDone: string;
+  hallSuggestionAuthorPlaceholder: string;
+  hallSuggestionTitlePlaceholder: string;
+  hallSuggestionSubmitBtn: string;
+  hallSuggestionEmpty: string;
+  hallSuggestionCycleStatusBtn: string;
+  hallAnniversariesHeading: string;
+  hallAnniversariesEmpty: string;
+  hallAnniversaryBadge: (years: number, daysUntil: number) => string;
+  // Family Parlor Games Arcade
+  arcadeBtnLabel: string;
+  arcadeModalTitle: string;
+  arcadeModalSubheading: string;
+  arcadeTabTtt: string;
+  arcadeTabMemory: string;
+  arcadeTabHighLow: string;
+  arcadeModeVsBot: string;
+  arcadeModeTwoPlayer: string;
+  arcadeResetBtn: string;
+  arcadeTurnLabel: (mark: 'X' | 'O') => string;
+  arcadeWinnerLabel: (mark: 'X' | 'O') => string;
+  arcadeDrawLabel: string;
+  arcadeMemoryMovesLabel: string;
+  arcadeMemoryPairsLabel: string;
+  arcadeMemoryCleared: string;
+  arcadeHighLowMessagesPrompt: string;
+  arcadeHighLowVoicePrompt: string;
+  arcadeHighLowTenurePrompt: string;
+  arcadeHighLowCorrect: string;
+  arcadeHighLowWrong: string;
+  arcadeHighLowNextBtn: string;
+  // Desk Chess Clock & Telegraph Morse Key
+  deskInstrumentChessClockName: string;
+  deskInstrumentChessClockDesc: string;
+  deskChessClockTitle: string;
+  deskChessClockSideA: string;
+  deskChessClockSideB: string;
+  deskChessClockFlagged: string;
+  deskInstrumentMorseKeyName: string;
+  deskInstrumentMorseKeyDesc: string;
+  deskMorseKeyTitle: string;
+  deskMorseHoldHint: string;
+  deskMorseClearBtn: string;
+  deskMorseSpaceBtn: string;
+  deskMorseSosBtn: string;
+  // Community Check-In & Guild Almanac
+  hallCheckInHeading: string;
+  hallCheckInSubheading: string;
+  hallCheckInNamePlaceholder: string;
+  hallCheckInNotePlaceholder: string;
+  hallCheckInSubmitBtn: string;
+  hallCheckInEmpty: string;
+  hallCheckInMoodLfg: string;
+  hallCheckInMoodVoice: string;
+  hallCheckInMoodMafia: string;
+  hallCheckInMoodStudying: string;
+  hallCheckInMoodChill: string;
+  hallAlmanacHeading: string;
+  hallAlmanacSubheading: string;
+  hallAlmanacOldestVeteran: string;
+  hallAlmanacVoiceLeader: string;
+  hallAlmanacMessageLeader: string;
+  hallAlmanacCommendedLeader: string;
+  hallAlmanacTierFounders: string;
+  hallAlmanacTierVeterans: string;
+  hallAlmanacTierInitiates: string;
+  // Championship Bracket in Parlor Games
+  arcadeTabBracket: string;
+  arcadeBracketTitle: string;
+  arcadeBracketQuarterfinals: string;
+  arcadeBracketSemifinals: string;
+  arcadeBracketFinals: string;
+  arcadeBracketChampionLabel: string;
+  arcadeBracketShuffleBtn: string;
+  arcadeBracketCopyDiscordBtn: string;
+  // Mafia Party Night Referee
+  mafiaNightBtnLabel: string;
+  mafiaNightModalTitle: string;
+  mafiaNightModalSubheading: string;
+  mafiaNightRosterLabel: string;
+  mafiaNightAddGuestPlaceholder: string;
+  mafiaNightAddGuestBtn: string;
+  mafiaNightFillVoiceBtn: string;
+  mafiaNightMafiaCountLabel: string;
+  mafiaNightDetectiveToggle: string;
+  mafiaNightDoctorToggle: string;
+  mafiaNightDealBtn: string;
+  mafiaNightPassTitle: string;
+  mafiaNightPassHint: string;
+  mafiaNightRevealBtn: string;
+  mafiaNightHideNextBtn: string;
+  mafiaNightStartGameBtn: string;
+  mafiaNightPhaseNight: string;
+  mafiaNightPhaseDay: string;
+  mafiaNightNextPhaseBtn: string;
+  mafiaNightNewSessionBtn: string;
+  mafiaNightAliveBadge: string;
+  mafiaNightEliminatedBadge: string;
+  mafiaNightToggleAliveBtn: string;
+  mafiaNightRoleDon: string;
+  mafiaNightRoleMafia: string;
+  mafiaNightRoleDetective: string;
+  mafiaNightRoleDoctor: string;
+  mafiaNightRoleCitizen: string;
+  // Desk Metronome & Desk Foley Soundboard
+  deskInstrumentMetronomeName: string;
+  deskInstrumentMetronomeDesc: string;
+  deskMetronomeTitle: string;
+  deskMetronomeTapBtn: string;
+  deskInstrumentSoundboardName: string;
+  deskInstrumentSoundboardDesc: string;
+  deskSoundboardTitle: string;
+  deskSoundboardCueGavel: string;
+  deskSoundboardCueBell: string;
+  deskSoundboardCueCoin: string;
+  deskSoundboardCueDice: string;
+  deskSoundboardCueDing: string;
+  deskSoundboardCueStamp: string;
 }
 
 const COPY: Record<Language, CopyBundle> = {
@@ -1668,6 +1846,177 @@ const COPY: Record<Language, CopyBundle> = {
     deskScratchpadLabel: 'Field Notepad',
     deskScratchpadPlaceholder: 'Jot lobby codes, scores, or reminders…',
     deskScratchpadClearLabel: 'Clear',
+    tabCommunityHall: 'Hall',
+    hallHeading: 'Community Hall',
+    hallSubheading: 'Live voice chambers, public family ballots, archival salutes, and member guestbook.',
+    hallVoiceChambersHeading: 'Live Voice Chambers',
+    hallVoiceChambersQuiet: 'All voice chambers are currently quiet',
+    hallVoiceChambersQuietHint: 'When members join a Discord voice room, their chamber appears here live.',
+    hallVoiceActiveSpeakers: (count) => `${count} ${count === 1 ? 'member inside' : 'members inside'}`,
+    hallBallotHeading: 'Family Ballot',
+    hallBallotSubheading: 'Cast an open vote on upcoming community nights and server decisions.',
+    hallBallotVotesCount: (count) => `${count} ${count === 1 ? 'vote' : 'votes'}`,
+    hallBallotVotedLabel: 'Vote Recorded',
+    hallBallotClosedLabel: 'Closed',
+    hallBallotCreateBtn: 'New Ballot',
+    hallBallotQuestionPlaceholder: 'Ballot question…',
+    hallBallotOptionsPlaceholder: 'Options separated by new lines or commas…',
+    hallBallotPublishBtn: 'Open Ballot',
+    hallBallotToggleClose: 'Close Ballot',
+    hallBallotReopen: 'Reopen',
+    hallBallotDelete: 'Remove',
+    hallGuestbookHeading: 'Archival Guestbook & Tributes',
+    hallGuestbookSubheading: 'Leave a public note for the family or dedicate a salute to a sworn member.',
+    hallGuestbookAuthorPlaceholder: 'Your name or @handle…',
+    hallGuestbookTargetAll: 'To the Entire Family',
+    hallGuestbookMessagePlaceholder: 'Write a tribute, greeting, or note for the ledger…',
+    hallGuestbookPostBtn: 'Inscribe Note',
+    hallGuestbookEmpty: 'No entries in the guestbook yet. Be the first to leave a mark.',
+    hallGuestbookPinned: 'Pinned',
+    hallGuestbookPinBtn: 'Pin',
+    hallGuestbookUnpinBtn: 'Unpin',
+    hallGuestbookDeleteBtn: 'Delete',
+    hallRankAtlasHeading: 'Hierarchy & Role Atlas',
+    hallRankAtlasSubheading: 'Click any tier to jump straight to those members inside the main roster.',
+    hallCipherHeading: 'Archival Cipher Desk',
+    hallCipherSubheading: 'Seal or decode secret family notes in both Arabic & English using Caesar shift, Atbash mirror, or classic Abjad Jummal.',
+    hallCipherModeCaesar: 'Caesar',
+    hallCipherModeAtbash: 'Atbash',
+    hallCipherModeAbjad: 'Abjad',
+    hallCipherEncodeLabel: 'Seal',
+    hallCipherDecodeLabel: 'Decode',
+    hallCipherShiftLabel: 'Shift',
+    hallCipherInputPlaceholder: 'Type Arabic or English text to seal or decode…',
+    hallCipherSwapBtn: 'Use Output',
+    hallCipherCopySealed: 'Copy Sealed Text',
+    hallCipherAbjadTotalLabel: (total) => `Abjad Σ ${total.toLocaleString()}`,
+    hallSaluteBtnLabel: 'Salute',
+    hallSalutedLabel: 'Saluted',
+    hallSalutesCount: (count) => `${count} ${count === 1 ? 'Salute' : 'Salutes'}`,
+    hallCopyProfileLink: 'Copy Link',
+    hallTopSalutedHeading: 'Most Commended Members',
+    hallSuggestionsHeading: 'Family Idea & Suggestion Box',
+    hallSuggestionsSubheading: 'Propose community nights, Discord improvements, or website tools and upvote favorites.',
+    hallSuggestionCatAll: 'All',
+    hallSuggestionCatEvent: 'Events',
+    hallSuggestionCatDiscord: 'Discord',
+    hallSuggestionCatWebsite: 'Website',
+    hallSuggestionCatGeneral: 'General',
+    hallSuggestionStatusOpen: 'Open',
+    hallSuggestionStatusPlanned: 'Planned',
+    hallSuggestionStatusDone: 'Done',
+    hallSuggestionAuthorPlaceholder: 'Your name…',
+    hallSuggestionTitlePlaceholder: 'Share a concise idea or request…',
+    hallSuggestionSubmitBtn: 'Submit Idea',
+    hallSuggestionEmpty: 'No ideas in this category yet. Drop the first proposal above.',
+    hallSuggestionCycleStatusBtn: 'Status',
+    hallAnniversariesHeading: 'Upcoming Join Anniversaries',
+    hallAnniversariesEmpty: 'No member join anniversaries falling within the next 45 days.',
+    hallAnniversaryBadge: (years, daysUntil) =>
+      daysUntil === 0 ? `Today · ${years}y` : `In ${daysUntil}d · ${years}y`,
+    arcadeBtnLabel: 'Parlor Games',
+    arcadeModalTitle: 'Family Parlor Games',
+    arcadeModalSubheading: 'Three classic archival tabletop challenges powered by real family dossiers.',
+    arcadeTabTtt: 'Tactical Grid',
+    arcadeTabMemory: 'Portrait Match',
+    arcadeTabHighLow: 'High-Low',
+    arcadeModeVsBot: 'vs House Bot',
+    arcadeModeTwoPlayer: '2 Players',
+    arcadeResetBtn: 'New Round',
+    arcadeTurnLabel: (mark) => `Turn: ${mark}`,
+    arcadeWinnerLabel: (mark) => `${mark} Takes the Board`,
+    arcadeDrawLabel: 'Stalemate — Clean Draw',
+    arcadeMemoryMovesLabel: 'Moves',
+    arcadeMemoryPairsLabel: 'Pairs',
+    arcadeMemoryCleared: 'Archive Matched!',
+    arcadeHighLowMessagesPrompt: 'Who sent more messages in the server archive?',
+    arcadeHighLowVoicePrompt: 'Who logged more voice hours in the guild?',
+    arcadeHighLowTenurePrompt: 'Who joined the family archive earlier?',
+    arcadeHighLowCorrect: 'Spot on!',
+    arcadeHighLowWrong: 'Missed that dossier.',
+    arcadeHighLowNextBtn: 'Next Matchup',
+    deskInstrumentChessClockName: 'Dual Chess Clock',
+    deskInstrumentChessClockDesc: 'Mechanical two-sided match timer with tap-to-switch paddles and 3m / 5m / 10m presets.',
+    deskChessClockTitle: 'CHESS CLOCK',
+    deskChessClockSideA: 'White',
+    deskChessClockSideB: 'Black',
+    deskChessClockFlagged: 'Time Out',
+    deskInstrumentMorseKeyName: 'Telegraph Morse Key',
+    deskInstrumentMorseKeyDesc: 'Draggable brass telegraph key that sounds dots and dashes and decodes letters live.',
+    deskMorseKeyTitle: 'MORSE KEY',
+    deskMorseHoldHint: 'Tap <180ms dot · hold ≥180ms dash',
+    deskMorseClearBtn: 'Clear',
+    deskMorseSpaceBtn: 'Space',
+    deskMorseSosBtn: 'SOS',
+    hallCheckInHeading: 'Live Check-In Status Board',
+    hallCheckInSubheading: 'Signal when you are around for voice rooms, Mafia night, gaming, or chill hangout (auto-clears after 6h).',
+    hallCheckInNamePlaceholder: 'Your name or @handle…',
+    hallCheckInNotePlaceholder: 'Optional note (lobby, game, time)…',
+    hallCheckInSubmitBtn: 'Stamp Check-In',
+    hallCheckInEmpty: 'No active check-ins right now. Stamp yours above to rally the family.',
+    hallCheckInMoodLfg: 'Looking for Games',
+    hallCheckInMoodVoice: 'Up for Voice',
+    hallCheckInMoodMafia: 'Ready for Mafia Night',
+    hallCheckInMoodStudying: 'Quiet Focus / Studying',
+    hallCheckInMoodChill: 'Hanging Around',
+    hallAlmanacHeading: 'Guild Archive Almanac',
+    hallAlmanacSubheading: 'Real tenure tiers and standing all-time records computed from synced family dossiers.',
+    hallAlmanacOldestVeteran: 'Founding Senior',
+    hallAlmanacVoiceLeader: 'Top Voice Record',
+    hallAlmanacMessageLeader: 'Top Scribe',
+    hallAlmanacCommendedLeader: 'Most Saluted',
+    hallAlmanacTierFounders: 'Veterans (1y+)',
+    hallAlmanacTierVeterans: 'Established (3–12m)',
+    hallAlmanacTierInitiates: 'Newcomers (<3m)',
+    arcadeTabBracket: 'Bracket Cup',
+    arcadeBracketTitle: '8-Player Family Championship',
+    arcadeBracketQuarterfinals: 'Quarterfinals',
+    arcadeBracketSemifinals: 'Semifinals',
+    arcadeBracketFinals: 'Grand Final',
+    arcadeBracketChampionLabel: 'Tournament Champion',
+    arcadeBracketShuffleBtn: 'Reseed Bracket',
+    arcadeBracketCopyDiscordBtn: 'Copy Bracket',
+    mafiaNightBtnLabel: 'Mafia Night',
+    mafiaNightModalTitle: 'Mafia Night Referee & Dealer',
+    mafiaNightModalSubheading: 'Deal secret roles in pass-and-play mode and moderate Night/Day phases with a round timer.',
+    mafiaNightRosterLabel: 'Players Seated',
+    mafiaNightAddGuestPlaceholder: 'Add guest name…',
+    mafiaNightAddGuestBtn: 'Add',
+    mafiaNightFillVoiceBtn: 'Seat Voice/Online',
+    mafiaNightMafiaCountLabel: 'Mafia Seats',
+    mafiaNightDetectiveToggle: 'Include Detective',
+    mafiaNightDoctorToggle: 'Include Doctor',
+    mafiaNightDealBtn: 'Shuffle & Deal Secret Roles',
+    mafiaNightPassTitle: 'Pass-and-Play Secret Envelope',
+    mafiaNightPassHint: 'Tap a player card when only they can view the screen, then conceal before passing.',
+    mafiaNightRevealBtn: 'Reveal Role',
+    mafiaNightHideNextBtn: 'Hide & Lock',
+    mafiaNightStartGameBtn: 'Open Referee Table',
+    mafiaNightPhaseNight: 'Night Phase',
+    mafiaNightPhaseDay: 'Day Council',
+    mafiaNightNextPhaseBtn: 'Advance Phase',
+    mafiaNightNewSessionBtn: 'New Deal',
+    mafiaNightAliveBadge: 'Alive',
+    mafiaNightEliminatedBadge: 'Out',
+    mafiaNightToggleAliveBtn: 'Toggle Status',
+    mafiaNightRoleDon: 'Don',
+    mafiaNightRoleMafia: 'Mafia',
+    mafiaNightRoleDetective: 'Detective',
+    mafiaNightRoleDoctor: 'Doctor',
+    mafiaNightRoleCitizen: 'Citizen',
+    deskInstrumentMetronomeName: 'Brass Metronome',
+    deskInstrumentMetronomeDesc: 'Draggable mechanical tempo pendulum (40–200 BPM) with tap-tempo detection and accented beat 1.',
+    deskMetronomeTitle: 'METRONOME',
+    deskMetronomeTapBtn: 'TAP',
+    deskInstrumentSoundboardName: 'Parlor Foley Pad',
+    deskInstrumentSoundboardDesc: 'Six tactile archival cues (Gavel, Bell, Coin, Dice, Ding, Stamp) plus ambient room loops.',
+    deskSoundboardTitle: 'FOLEY PAD',
+    deskSoundboardCueGavel: 'Gavel',
+    deskSoundboardCueBell: 'Bell',
+    deskSoundboardCueCoin: 'Coin',
+    deskSoundboardCueDice: 'Dice',
+    deskSoundboardCueDing: 'Ding',
+    deskSoundboardCueStamp: 'Stamp',
   },
   ar: {
     title: 'MafiaRegistry',
@@ -2540,6 +2889,177 @@ const COPY: Record<Language, CopyBundle> = {
     deskScratchpadLabel: 'المفكرة السريعة',
     deskScratchpadPlaceholder: 'دوّن أكواد اللوبي أو نقاط اللعب أو تذكيراتك…',
     deskScratchpadClearLabel: 'مسح',
+    tabCommunityHall: 'الديوان',
+    hallHeading: 'ديوان العائلة',
+    hallSubheading: 'رومات الفويس المباشرة، تصويت العائلة، دفتر الإهداءات، والتحيات التقديرية للأعضاء.',
+    hallVoiceChambersHeading: 'رومات الصوت المباشرة',
+    hallVoiceChambersQuiet: 'جميع الرومات الصوتية هادئة الآن',
+    hallVoiceChambersQuietHint: 'عند دخول أي عضو لروم صوتي على ديسكورد يظهر الروم هنا مباشرة.',
+    hallVoiceActiveSpeakers: (count) => `${count} ${count === 1 ? 'متواجد الآن' : 'متواجدون الآن'}`,
+    hallBallotHeading: 'تصويت العائلة',
+    hallBallotSubheading: 'شارك برأيك في فعاليات العائلة وقرارات السيرفر المفتوحة.',
+    hallBallotVotesCount: (count) => `${count} ${count === 1 ? 'صوت' : 'أصوات'}`,
+    hallBallotVotedLabel: 'تم تسجيل صوتك',
+    hallBallotClosedLabel: 'مغلق',
+    hallBallotCreateBtn: 'استفتاء جديد',
+    hallBallotQuestionPlaceholder: 'سؤال التصويت…',
+    hallBallotOptionsPlaceholder: 'اكتب الخيارات مفصولة بسطر جديد أو فاصلة…',
+    hallBallotPublishBtn: 'فتح التصويت',
+    hallBallotToggleClose: 'إغلاق التصويت',
+    hallBallotReopen: 'إعادة فتح',
+    hallBallotDelete: 'حذف',
+    hallGuestbookHeading: 'دفتر الزوار والإهداءات',
+    hallGuestbookSubheading: 'اترك كلمة للعائلة أو اكتب إهداءً خاصاً لأحد الأعضاء المسجلين.',
+    hallGuestbookAuthorPlaceholder: 'اسمك أو @معرّفك…',
+    hallGuestbookTargetAll: 'إلى العائلة كافة',
+    hallGuestbookMessagePlaceholder: 'اكتب تحية أو رسالة أرشيفية في الدفتر…',
+    hallGuestbookPostBtn: 'تدوين الرسالة',
+    hallGuestbookEmpty: 'لا توجد تدوينات في الدفتر بعد. كن أول من يوقّع.',
+    hallGuestbookPinned: 'مثبّت',
+    hallGuestbookPinBtn: 'تثبيت',
+    hallGuestbookUnpinBtn: 'إلغاء التثبيت',
+    hallGuestbookDeleteBtn: 'حذف',
+    hallRankAtlasHeading: 'أطلس الرتب والتسلسل',
+    hallRankAtlasSubheading: 'اضغط على أي رتبة للانتقال مباشرة إلى أعضائها داخل القائمة.',
+    hallCipherHeading: 'مختبر الشيفرة الأرشيفية العربية',
+    hallCipherSubheading: 'شفّر أو فك تشفير الرسائل السرية بالعربية والإنجليزية عبر إزاحة قيصر أو مرآة أتباش أو حساب الجُمَّل.',
+    hallCipherModeCaesar: 'إزاحة قيصر',
+    hallCipherModeAtbash: 'مرآة أتباش',
+    hallCipherModeAbjad: 'حساب الجُمَّل',
+    hallCipherEncodeLabel: 'تشفير',
+    hallCipherDecodeLabel: 'فك التشفير',
+    hallCipherShiftLabel: 'الإزاحة',
+    hallCipherInputPlaceholder: 'اكتب نصاً عربياً أو إنجليزياً لتشفيره أو فكّه…',
+    hallCipherSwapBtn: 'تبديل للنص',
+    hallCipherCopySealed: 'نسخ النص المشفّر',
+    hallCipherAbjadTotalLabel: (total) => `قيمة الجُمَّل: ${total.toLocaleString()}`,
+    hallSaluteBtnLabel: 'تقدير',
+    hallSalutedLabel: 'تم التقدير',
+    hallSalutesCount: (count) => `${count} تقدير`,
+    hallCopyProfileLink: 'نسخ الرابط',
+    hallTopSalutedHeading: 'الأكثر تقديراً في العائلة',
+    hallSuggestionsHeading: 'صندوق الأفكار والمقترحات',
+    hallSuggestionsSubheading: 'اقترح فعاليات أو تطويرات للديسكورد أو الموقع وصوّت للأفكار التي تناسبك.',
+    hallSuggestionCatAll: 'الكل',
+    hallSuggestionCatEvent: 'الفعاليات',
+    hallSuggestionCatDiscord: 'الديسكورد',
+    hallSuggestionCatWebsite: 'الموقع',
+    hallSuggestionCatGeneral: 'عام',
+    hallSuggestionStatusOpen: 'مفتوح',
+    hallSuggestionStatusPlanned: 'قيد التخطيط',
+    hallSuggestionStatusDone: 'تم التنفيذ',
+    hallSuggestionAuthorPlaceholder: 'اسمك…',
+    hallSuggestionTitlePlaceholder: 'اكتب فكرتك أو اقتراحك باختصار…',
+    hallSuggestionSubmitBtn: 'إرسال الفكرة',
+    hallSuggestionEmpty: 'لا توجد مقترحات في هذا القسم بعد. شارك أول فكرة بالأعلى.',
+    hallSuggestionCycleStatusBtn: 'تغيير الحالة',
+    hallAnniversariesHeading: 'ذكرى انضمام الأعضاء القادمة',
+    hallAnniversariesEmpty: 'لا توجد مناسبات ذكرى انضمام خلال الـ ٤٥ يوماً القادمة.',
+    hallAnniversaryBadge: (years, daysUntil) =>
+      daysUntil === 0 ? `اليوم · ${years} س` : `بعد ${daysUntil} ي · ${years} س`,
+    arcadeBtnLabel: 'ألعاب الديوان',
+    arcadeModalTitle: 'ألعاب ديوان العائلة',
+    arcadeModalSubheading: 'ثلاث ألعاب كلاسيكية مدمجة تستخدم ملفات وإحصائيات أعضاء العائلة الحقيقية.',
+    arcadeTabTtt: 'إكس أو التكتيكية',
+    arcadeTabMemory: 'تطابق الوجوه',
+    arcadeTabHighLow: 'أعلى أم أقل',
+    arcadeModeVsBot: 'ضد البوت',
+    arcadeModeTwoPlayer: 'لاعبان',
+    arcadeResetBtn: 'جولة جديدة',
+    arcadeTurnLabel: (mark) => `الدور: ${mark}`,
+    arcadeWinnerLabel: (mark) => `فوز ${mark}`,
+    arcadeDrawLabel: 'تعادل في الطاولة',
+    arcadeMemoryMovesLabel: 'الحركات',
+    arcadeMemoryPairsLabel: 'الأزواج',
+    arcadeMemoryCleared: 'اكتمل التطابق!',
+    arcadeHighLowMessagesPrompt: 'من صاحب الرسائل الأكثر في سجل السيرفر؟',
+    arcadeHighLowVoicePrompt: 'من أمضى ساعات أكثر في الرومات الصوتية؟',
+    arcadeHighLowTenurePrompt: 'من انضم إلى العائلة أولاً (الأقدم)؟',
+    arcadeHighLowCorrect: 'إجابة دقيقة!',
+    arcadeHighLowWrong: 'أخطأت التقدير هذه المرة.',
+    arcadeHighLowNextBtn: 'المواجهة التالية',
+    deskInstrumentChessClockName: 'ساعة الشطرنج المزدوجة',
+    deskInstrumentChessClockDesc: 'ساعة مباراة مزدوجة قابلة للسحب مع تبديل الدور بالنقر وخيارات ٣ / ٥ / ١٠ دقائق.',
+    deskChessClockTitle: 'ساعة اللعب',
+    deskChessClockSideA: 'أبيض',
+    deskChessClockSideB: 'أسود',
+    deskChessClockFlagged: 'انتهى الوقت',
+    deskInstrumentMorseKeyName: 'مفتاح مورس التلغرافي',
+    deskInstrumentMorseKeyDesc: 'مفتاح تلغراف نحاسي يصدر إشارات مورس ويفك ترجمتها إلى حروف مباشرة.',
+    deskMorseKeyTitle: 'تلغراف مورس',
+    deskMorseHoldHint: 'نقر قصير نقطة · ضغط مطوّل شرطة',
+    deskMorseClearBtn: 'مسح',
+    deskMorseSpaceBtn: 'مسافة',
+    deskMorseSosBtn: 'SOS',
+    hallCheckInHeading: 'لوحة الحضور والتواجد المباشر',
+    hallCheckInSubheading: 'أعلن حالتك للعب أو الفويس أو سهرة المافيا أو الدراسة (تُمسح تلقائياً بعد ٦ ساعات).',
+    hallCheckInNamePlaceholder: 'اسمك أو @معرّفك…',
+    hallCheckInNotePlaceholder: 'ملاحظة اختيارية (اسم اللعبة أو اللوبي)…',
+    hallCheckInSubmitBtn: 'تسجيل الحضور',
+    hallCheckInEmpty: 'لا يوجد تسجيلات حضور نشطة الآن. سجّل حضورك بالأعلى لدعوة العائلة.',
+    hallCheckInMoodLfg: 'جاهز للعب',
+    hallCheckInMoodVoice: 'متاح للفويس',
+    hallCheckInMoodMafia: 'جاهز لمافيا نايت',
+    hallCheckInMoodStudying: 'تركيز / دراسة',
+    hallCheckInMoodChill: 'متواجد للدردشة',
+    hallAlmanacHeading: 'تقويم وسجلات العائلة',
+    hallAlmanacSubheading: 'توزيع الأقدمية الحقيقي والأرقام القياسية المسجلة من بيانات السيرفر المزامنة.',
+    hallAlmanacOldestVeteran: 'أقدم عضو مؤسس',
+    hallAlmanacVoiceLeader: 'صاحب رقم الفويس',
+    hallAlmanacMessageLeader: 'الأكثر تفاعلاً بالرسائل',
+    hallAlmanacCommendedLeader: 'الأكثر تقديراً',
+    hallAlmanacTierFounders: 'مخضرمون (+سنة)',
+    hallAlmanacTierVeterans: 'متوسطو المدة (٣–١٢ شهر)',
+    hallAlmanacTierInitiates: 'الجدد (<٣ أشهر)',
+    arcadeTabBracket: 'بطولة إقصائية',
+    arcadeBracketTitle: 'شجرة بطولة من ٨ لاعبين',
+    arcadeBracketQuarterfinals: 'ربع النهائي',
+    arcadeBracketSemifinals: 'نصف النهائي',
+    arcadeBracketFinals: 'النهائي',
+    arcadeBracketChampionLabel: 'بطل البطولة',
+    arcadeBracketShuffleBtn: 'إعادة القرعة',
+    arcadeBracketCopyDiscordBtn: 'نسخ النتائج للديسكورد',
+    mafiaNightBtnLabel: 'لعبة المافيا',
+    mafiaNightModalTitle: 'مُدير وتوزيع لعبة المافيا',
+    mafiaNightModalSubheading: 'وزّع الأدوار السرية بين الجالسين وأدِر مراحل الليل والنهار ومؤقت النقاش.',
+    mafiaNightRosterLabel: 'اللاعبون المشاركون',
+    mafiaNightAddGuestPlaceholder: 'إضافة لاعب ضيف…',
+    mafiaNightAddGuestBtn: 'إضافة',
+    mafiaNightFillVoiceBtn: 'تعبئة من الفويس/المتصلين',
+    mafiaNightMafiaCountLabel: 'عدد المافيا',
+    mafiaNightDetectiveToggle: 'تضمين المحقق',
+    mafiaNightDoctorToggle: 'تضمين الطبيب',
+    mafiaNightDealBtn: 'خلط وتوزيع الأدوار السرية',
+    mafiaNightPassTitle: 'كشف الدور السري بالمرور',
+    mafiaNightPassHint: 'يضغط كل لاعب على بطاقته لمعرفة دوره بمفرده ثم يخفيها قبل تمرير الشاشة.',
+    mafiaNightRevealBtn: 'كشف الدور',
+    mafiaNightHideNextBtn: 'إخفاء وإقفال',
+    mafiaNightStartGameBtn: 'بدء إدارة الطاولة',
+    mafiaNightPhaseNight: 'مرحلة الليل',
+    mafiaNightPhaseDay: 'مجلس النهار',
+    mafiaNightNextPhaseBtn: 'المرحلة التالية',
+    mafiaNightNewSessionBtn: 'جولة جديدة',
+    mafiaNightAliveBadge: 'حي',
+    mafiaNightEliminatedBadge: 'مُقصى',
+    mafiaNightToggleAliveBtn: 'تبديل الحالة',
+    mafiaNightRoleDon: 'الدون (الزعيم)',
+    mafiaNightRoleMafia: 'مافيا',
+    mafiaNightRoleDetective: 'المحقق',
+    mafiaNightRoleDoctor: 'الطبيب',
+    mafiaNightRoleCitizen: 'مواطن',
+    deskInstrumentMetronomeName: 'الميترونوم النحاسي',
+    deskInstrumentMetronomeDesc: 'رقّاص إيقاع قابل للسحب (٤٠–٢٠٠ نبضة/د) مع زر النقر السريع لضبط الإيقاع.',
+    deskMetronomeTitle: 'الميترونوم',
+    deskMetronomeTapBtn: 'إيقاع',
+    deskInstrumentSoundboardName: 'لوحة المؤثرات الصوتية',
+    deskInstrumentSoundboardDesc: 'ستة مفاتيح لمؤثرات الطاولة (المطرقة، الجرس، العملة، النرد، الرنين، الختم) مع أصوات محيطية.',
+    deskSoundboardTitle: 'لوحة الصوت',
+    deskSoundboardCueGavel: 'مطرقة',
+    deskSoundboardCueBell: 'جرس',
+    deskSoundboardCueCoin: 'عملة',
+    deskSoundboardCueDice: 'نرد',
+    deskSoundboardCueDing: 'تنبيه',
+    deskSoundboardCueStamp: 'ختم',
   },
 };
 

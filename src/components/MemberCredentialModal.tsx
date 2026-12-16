@@ -8,7 +8,7 @@ import {
   useReducedMotion,
   useSpring,
 } from 'motion/react';
-import { Check, Copy, Download, UserCheck, X } from 'lucide-react';
+import { Award, Check, Copy, Download, Share2, UserCheck, X } from 'lucide-react';
 import { useGraphics } from '../context/GraphicsContext';
 import { getCopy, type Language } from '../i18n';
 import type { SyndicateMember } from '../types/roster';
@@ -23,7 +23,9 @@ interface MemberCredentialModalProps {
   lang: Language;
   guildName?: string;
   claimedMemberId?: string | null;
+  salutesCount?: number;
   onToggleClaimSelf?: (memberId: string) => void;
+  onSaluteMember?: (memberId: string) => Promise<void> | void;
   onClose: () => void;
 }
 
@@ -67,7 +69,9 @@ export function MemberCredentialModal({
   lang,
   guildName = 'Mafia Family',
   claimedMemberId = null,
+  salutesCount = 0,
   onToggleClaimSelf,
+  onSaluteMember,
   onClose,
 }: MemberCredentialModalProps) {
   const copy = getCopy(lang);
@@ -84,6 +88,9 @@ export function MemberCredentialModal({
   });
   const [isDownloading, setIsDownloading] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [isSaluting, setIsSaluting] = useState(false);
+  const [salutedThisOpen, setSalutedThisOpen] = useState(false);
   const [stampCount, setStampCount] = useState(0);
 
   const rawRotX = useMotionValue(0);
@@ -98,6 +105,8 @@ export function MemberCredentialModal({
 
   useEffect(() => {
     setStampCount(0);
+    setSalutedThisOpen(false);
+    setCopiedLink(false);
     rawRotX.set(0);
     rawRotY.set(0);
   }, [member?.id, rawRotX, rawRotY]);
@@ -740,7 +749,7 @@ export function MemberCredentialModal({
 
             {/* Modal Actions */}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 {onToggleClaimSelf && (
                   <PhysicalButton
                     onClick={() => {
@@ -761,9 +770,70 @@ export function MemberCredentialModal({
                     </span>
                   </PhysicalButton>
                 )}
+
+                {onSaluteMember && (
+                  <PhysicalButton
+                    disabled={isSaluting}
+                    onClick={async () => {
+                      if (isSaluting) return;
+                      setIsSaluting(true);
+                      try {
+                        await onSaluteMember(member.id);
+                        setSalutedThisOpen(true);
+                        setStampCount((c) => c + 1);
+                      } finally {
+                        setIsSaluting(false);
+                      }
+                    }}
+                    magneticStrength={2}
+                    tiltStrength={6}
+                    soundMode="none"
+                    className={`min-h-[40px] cursor-pointer gap-2 px-3.5 py-2 font-mono text-[11px] tracking-wider uppercase tabular-nums ${
+                      salutedThisOpen ? 'btn-keycap-active' : 'btn-keycap'
+                    }`}
+                  >
+                    <Award className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">
+                      {salutedThisOpen ? copy.hallSalutedLabel : copy.hallSaluteBtnLabel} · {salutesCount}
+                    </span>
+                  </PhysicalButton>
+                )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <PhysicalButton
+                  onClick={async () => {
+                    if (typeof window === 'undefined') return;
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('member', member.id);
+                    try {
+                      await navigator.clipboard.writeText(url.toString());
+                      soundEngine.playCopyChime();
+                      triggerHaptic(6);
+                      setCopiedLink(true);
+                      window.setTimeout(() => setCopiedLink(false), 1600);
+                    } catch {
+                    }
+                  }}
+                  magneticStrength={2}
+                  tiltStrength={6}
+                  hapticMs={6}
+                  soundMode="none"
+                  className="btn-keycap min-h-[40px] cursor-pointer gap-2 px-3.5 py-2 font-mono text-[11px] tracking-wider uppercase"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="relative z-10 h-3.5 w-3.5" />
+                      <span className="relative z-10">{copy.copiedLabel}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="relative z-10 h-3.5 w-3.5" />
+                      <span className="relative z-10">{copy.hallCopyProfileLink}</span>
+                    </>
+                  )}
+                </PhysicalButton>
+
                 <PhysicalButton
                   onClick={() => void handleCopySummary()}
                   magneticStrength={2}

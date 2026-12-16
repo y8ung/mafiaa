@@ -80,6 +80,63 @@ export interface CustomRuleItem {
   detail: string;
 }
 
+export interface CommunityTributeItem {
+  id: string;
+  authorName: string;
+  targetMemberId: string | null;
+  targetMemberName: string | null;
+  message: string;
+  pinned: boolean;
+  createdAt: string;
+}
+
+export interface CommunityPollOption {
+  id: string;
+  label: string;
+  votes: number;
+}
+
+export interface CommunityPollItem {
+  id: string;
+  question: string;
+  options: CommunityPollOption[];
+  closed: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+export type CommunitySuggestionCategory = 'event' | 'discord' | 'website' | 'general';
+export type CommunitySuggestionStatus = 'open' | 'planned' | 'done';
+
+export interface CommunitySuggestionItem {
+  id: string;
+  title: string;
+  category: CommunitySuggestionCategory;
+  authorName: string;
+  votes: number;
+  status: CommunitySuggestionStatus;
+  createdAt: string;
+}
+
+export type CommunityCheckInMood = 'lfg' | 'voice' | 'mafia' | 'chill' | 'studying';
+
+export interface CommunityCheckInItem {
+  id: string;
+  name: string;
+  mood: CommunityCheckInMood;
+  note: string;
+  memberId: string | null;
+  createdAt: string;
+}
+
+export interface CommunityHallPayload {
+  salutes: Record<string, number>;
+  tributes: CommunityTributeItem[];
+  polls: CommunityPollItem[];
+  suggestions?: CommunitySuggestionItem[];
+  checkIns?: CommunityCheckInItem[];
+}
+
 export interface RosterPayload {
   guildId: string | null;
   guildName: string;
