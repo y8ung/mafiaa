@@ -158,8 +158,8 @@ export function DeskScratchpad({ lang, isScrollOpen }: DeskScratchpadProps) {
       animate={{ opacity: isScrollOpen ? 0.94 : 1, y: 0 }}
       transition={{ duration: 0.25 }}
       aria-label={copy.deskScratchpadLabel}
-      className={`fixed bottom-20 right-3 z-25 overflow-hidden rounded-[3px] border border-neutral-400/90 bg-[#fbfaf6]/95 text-neutral-950 shadow-[0_12px_30px_rgba(12,12,10,0.24)] dark:border-neutral-700 dark:bg-[#111115]/95 dark:text-white dark:shadow-[0_16px_36px_rgba(0,0,0,0.88)] sm:bottom-24 sm:right-6 ${
-        collapsed ? 'w-[184px]' : 'w-[244px] sm:w-[264px]'
+      className={`fixed bottom-16 right-2 z-25 overflow-hidden rounded-[3px] border border-neutral-400/90 bg-[#fbfaf6]/95 text-neutral-950 shadow-[0_12px_30px_rgba(12,12,10,0.24)] dark:border-neutral-700 dark:bg-[#111115]/95 dark:text-white dark:shadow-[0_16px_36px_rgba(0,0,0,0.88)] sm:bottom-24 sm:right-6 ${
+        collapsed ? 'w-[162px] sm:w-[184px]' : 'w-[172px] sm:w-[264px]'
       }`}
     >
       {/* Draggable Brass Header Bar */}

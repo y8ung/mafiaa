@@ -1846,11 +1846,11 @@ export function ModerationPanel({
         </dl>
 
         {/* Sub-view Dock Tabs */}
-        <div className="mt-4 overflow-x-auto pb-1">
+        <div className="mt-4">
           <div
             role="tablist"
             aria-label="Moderation workspace"
-            className="dock-tray max-w-full flex-wrap"
+            className="dock-tray max-w-full flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap"
           >
             {(
               [
@@ -2230,7 +2230,7 @@ export function ModerationPanel({
                     <select
                       value={batchRoleId}
                       onChange={(e) => setBatchRoleId(e.target.value)}
-                      className="min-h-[32px] min-w-[140px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 font-mono text-[11px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                      className="min-h-[32px] min-w-0 flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2 py-1 font-mono text-[11px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white sm:min-w-[140px]"
                     >
                       {overview.roles.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -2479,7 +2479,7 @@ export function ModerationPanel({
                     </button>
 
                     {overview && overview.voiceChannels.length > 0 && (
-                      <div className="flex min-w-[220px] flex-1 items-center gap-2">
+                      <div className="flex min-w-0 w-full flex-1 items-center gap-2 sm:w-auto sm:min-w-[220px]">
                         <select
                           aria-label={copy.modVcMoveLabel}
                           value={moveChannelId}
@@ -2595,7 +2595,7 @@ export function ModerationPanel({
                       value={nickInput}
                       onChange={(e) => setNickInput(e.target.value)}
                       placeholder={copy.modNickPlaceholder}
-                      className="min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                      className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white sm:w-auto sm:min-w-[180px]"
                     />
                     <button
                       type="button"
@@ -2659,7 +2659,7 @@ export function ModerationPanel({
                         <select
                           value={tempRoleId}
                           onChange={(e) => setTempRoleId(e.target.value)}
-                          className="min-h-[34px] min-w-[150px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 font-mono text-[11px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white"
+                          className="min-h-[34px] min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 font-mono text-[11px] text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white sm:w-auto sm:min-w-[150px]"
                         >
                           {overview.roles.map((r) => (
                             <option key={r.id} value={r.id}>
@@ -2769,7 +2769,7 @@ export function ModerationPanel({
                           value={warnReason}
                           onChange={(e) => setWarnReason(e.target.value)}
                           placeholder={copy.modWarnReasonPlaceholder}
-                          className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                          className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white sm:w-auto sm:min-w-[200px]"
                         />
                         <button
                           type="submit"
@@ -2835,7 +2835,7 @@ export function ModerationPanel({
                       value={noteInput}
                       onChange={(e) => setNoteInput(e.target.value)}
                       placeholder={copy.modNotePlaceholder}
-                      className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white"
+                      className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white dark:focus:border-white sm:w-auto sm:min-w-[200px]"
                     />
                     <button
                       type="submit"
@@ -3805,7 +3805,7 @@ export function ModerationPanel({
                           setWebhookTestText((prev) => ({ ...prev, [wh.id]: e.target.value }))
                         }
                         placeholder={copy.modWebhookTestPlaceholder}
-                        className="min-h-[32px] min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                        className="min-h-[32px] min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[180px]"
                       />
                       <button
                         type="button"
@@ -4111,7 +4111,7 @@ export function ModerationPanel({
                             value={topicInput}
                             onChange={(e) => setTopicInput(e.target.value)}
                             placeholder={copy.modChannelTopicPlaceholder}
-                            className="min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                            className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[180px]"
                           />
                           <button
                             type="button"
@@ -4160,7 +4160,7 @@ export function ModerationPanel({
                   setInspectorChannelId(e.target.value);
                   setConfirmPurge(false);
                 }}
-                className="min-h-[36px] min-w-[160px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white sm:max-w-xs"
+                className="min-h-[36px] min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 font-mono text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-white sm:w-auto sm:min-w-[160px] sm:max-w-xs"
               >
                 {overview && overview.textChannels.length > 0 ? (
                   overview.textChannels.map((ch) => (
@@ -4183,7 +4183,7 @@ export function ModerationPanel({
                 <span>{copy.modChannelLoadMsgsBtn}</span>
               </button>
 
-              <div className="flex flex-wrap items-center gap-1.5 border-s border-neutral-200 ps-2.5 dark:border-neutral-800">
+              <div className="flex flex-wrap items-center gap-1.5 sm:border-s sm:border-neutral-200 sm:ps-2.5 sm:dark:border-neutral-800">
                 {(['10', '25', '50'] as const).map((preset) => (
                   <button
                     key={preset}
@@ -4495,7 +4495,7 @@ export function ModerationPanel({
                   value={newRoleName}
                   onChange={(e) => setNewRoleName(e.target.value)}
                   placeholder={copy.modRoleCreateNamePlaceholder}
-                  className="min-h-[36px] min-w-[180px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  className="min-h-[36px] min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[180px]"
                 />
                 <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[10px] text-neutral-700 dark:text-neutral-300">
                   <input
@@ -4622,7 +4622,7 @@ export function ModerationPanel({
                                 prev ? { ...prev, name: e.target.value } : prev,
                               )
                             }
-                            className="min-w-[160px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                            className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[160px]"
                           />
                           <button
                             type="button"

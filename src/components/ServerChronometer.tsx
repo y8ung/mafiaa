@@ -398,7 +398,7 @@ export function ServerChronometer({
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-      className="flex items-center gap-3.5"
+      className="flex max-w-full items-center gap-2.5 px-1 sm:gap-3.5 sm:px-0"
     >
       <SwissSecondsDial
         seconds={displayed.seconds}

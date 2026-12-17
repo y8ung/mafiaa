@@ -433,7 +433,7 @@ export function MemberCredentialModal({
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
-            className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border border-neutral-400/80 bg-[#f6f5ef] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0b0b0e] dark:text-white sm:p-6"
           >
             {/* Modal Toolbar */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-300/80 pb-3 dark:border-neutral-800">

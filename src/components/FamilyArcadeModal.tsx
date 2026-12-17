@@ -415,7 +415,7 @@ export function FamilyArcadeModal({ open, lang, members, onClose }: FamilyArcade
             transition={skipMotion ? { duration: 0.1 } : { type: 'spring', stiffness: 360, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
-            className="relative max-h-[88vh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
+            className="relative max-h-[90dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-4 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
@@ -444,7 +444,7 @@ export function FamilyArcadeModal({ open, lang, members, onClose }: FamilyArcade
 
             {/* Game Selector Tray */}
             <div className="mt-4 flex justify-center">
-              <div role="tablist" className="dock-tray flex-wrap justify-center">
+              <div role="tablist" className="dock-tray max-w-full flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-center">
                 {(
                   [
                     { id: 'ttt', label: copy.arcadeTabTtt, icon: Grid3X3 },
@@ -466,7 +466,7 @@ export function FamilyArcadeModal({ open, lang, members, onClose }: FamilyArcade
                         triggerHaptic(5);
                         setTab(item.id);
                       }}
-                      className={`dock-key cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10.5px] font-medium tracking-wider uppercase ${
+                      className={`dock-key shrink-0 cursor-pointer gap-1.5 px-3 py-1.5 font-mono text-[10.5px] font-medium tracking-wider uppercase whitespace-nowrap ${
                         active
                           ? 'dock-key-pill-active text-white dark:text-neutral-950'
                           : 'text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'

@@ -182,7 +182,7 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
             }
             onClick={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
-            className="relative max-h-[88vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
+            className="relative max-h-[90dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-4 text-neutral-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
           >
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
               <div>
@@ -392,7 +392,7 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                     return (
                       <div
                         key={item.key}
-                        className="flex items-center justify-between gap-3 py-2.5"
+                        className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:py-2.5"
                       >
                         <div className="flex min-w-0 items-start gap-2.5">
                           <Icon
@@ -416,7 +416,7 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                         <div
                           role="group"
                           aria-label={item.title}
-                          className="dock-tray shrink-0"
+                          className="dock-tray w-fit shrink-0 self-end sm:self-auto"
                         >
                           <button
                             type="button"
@@ -541,7 +541,7 @@ export function GraphicsSettingsModal({ open, lang, onClose }: GraphicsSettingsM
                       </p>
                     </div>
                   </div>
-                  <div role="radiogroup" aria-label={copy.ambientSoundHeading} className="dock-tray shrink-0">
+                  <div role="radiogroup" aria-label={copy.ambientSoundHeading} className="dock-tray max-w-full flex-nowrap overflow-x-auto no-scrollbar sm:shrink-0">
                     {(
                       [
                         { id: 'off', label: copy.ambientSoundOff },

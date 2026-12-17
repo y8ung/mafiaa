@@ -369,7 +369,7 @@ export function DeskChronometer({ lang, isScrollOpen }: DeskChronometerProps) {
       aria-label={`${copy.deskChronometerLabel} (${minsStr}:${secsStr})`}
       title={copy.deskChronometerHint}
       style={{ touchAction: 'none' }}
-      className={`group fixed bottom-3 left-[8.6rem] z-20 flex h-[54px] w-[54px] select-none items-center justify-center rounded-full border transition-shadow sm:bottom-6 sm:left-[10.85rem] sm:h-[62px] sm:w-[62px] ${
+      className={`group fixed bottom-3 left-[6.35rem] z-20 flex h-[40px] w-[40px] select-none items-center justify-center rounded-full border transition-shadow sm:bottom-6 sm:left-[10.85rem] sm:h-[62px] sm:w-[62px] ${
         isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab hover:scale-[1.04]'
       } ${
         isScrollOpen ? 'opacity-90 hover:opacity-100' : 'opacity-100'

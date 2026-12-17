@@ -173,11 +173,11 @@ export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
                 whileTap={{ scale: 0.99 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 30 }}
                 aria-expanded={isExpanded}
-                className="group -mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start justify-between gap-4 rounded-sm px-2.5 py-4 text-start transition-colors hover:bg-neutral-950/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white"
+                className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-start justify-between gap-3 rounded-sm px-1.5 py-3.5 text-start transition-colors hover:bg-neutral-950/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:hover:bg-white/[0.035] dark:focus-visible:outline-white sm:-mx-2 sm:w-[calc(100%+1rem)] sm:gap-4 sm:px-2.5 sm:py-4"
               >
-                <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+                <div className="flex min-w-0 items-start gap-2.5 sm:gap-4">
                   <span
-                    className={`mt-1 shrink-0 border-e border-neutral-200 pe-2.5 font-mono text-[11px] tabular-nums transition-colors dark:border-neutral-800 sm:pe-3 sm:text-xs ${
+                    className={`mt-1 shrink-0 border-e border-neutral-200 pe-2 font-mono text-[11px] tabular-nums transition-colors dark:border-neutral-800 sm:pe-3 sm:text-xs ${
                       isExpanded
                         ? 'font-semibold text-neutral-950 dark:text-white'
                         : 'text-neutral-600 group-hover:text-neutral-950 dark:text-neutral-400 dark:group-hover:text-white'
@@ -221,7 +221,7 @@ export function RulesPanel({ lang, customRules = null }: RulesPanelProps) {
                       exit={{ rotateX: -8, y: -4, opacity: 0 }}
                       transition={{ type: 'spring', stiffness: 340, damping: 26 }}
                       style={{ transformPerspective: 900, transformOrigin: 'top center' }}
-                      className="ms-7 border-t border-neutral-200/70 pt-3 pb-4 text-xs leading-relaxed text-neutral-700 dark:border-neutral-800/70 dark:text-neutral-300 sm:ms-10"
+                      className="ms-0 border-t border-neutral-200/70 pt-3 pb-4 text-xs leading-relaxed text-neutral-700 dark:border-neutral-800/70 dark:text-neutral-300 sm:ms-10"
                     >
                       {rule.detail}
                     </motion.div>

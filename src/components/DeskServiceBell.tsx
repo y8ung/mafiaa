@@ -330,7 +330,7 @@ export function DeskServiceBell({ lang, isScrollOpen }: DeskServiceBellProps) {
       aria-label={copy.deskBellLabel}
       title={copy.deskBellHint}
       style={{ touchAction: 'none' }}
-      className={`group fixed bottom-3 left-[4.75rem] z-20 flex h-[52px] w-[52px] select-none items-center justify-center rounded-full border transition-shadow sm:bottom-6 sm:left-[6.25rem] sm:h-[60px] sm:w-[60px] ${
+      className={`group fixed bottom-3 left-[3.5rem] z-20 flex h-[40px] w-[40px] select-none items-center justify-center rounded-full border transition-shadow sm:bottom-6 sm:left-[6.25rem] sm:h-[60px] sm:w-[60px] ${
         isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab hover:scale-[1.04]'
       } ${
         isScrollOpen ? 'opacity-90 hover:opacity-100' : 'opacity-100'

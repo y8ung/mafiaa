@@ -350,7 +350,7 @@ function AppContent() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="fixed top-3 right-3 z-40 flex items-center gap-2 sm:top-6 sm:right-6 sm:gap-2.5"
+          className="fixed inset-x-2 top-2.5 z-40 flex items-center justify-end gap-1 sm:inset-x-auto sm:top-6 sm:right-6 sm:gap-2.5"
         >
           <PhysicalButton
             magneticStrength={1.6}
@@ -364,7 +364,7 @@ function AppContent() {
             }}
             aria-label={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
             title={authStatus.isAdmin ? copy.modDeskLabel : copy.ownerAccessLabel}
-            className={`h-10 cursor-pointer gap-1.5 px-3 font-mono text-[10.5px] font-medium tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white ${
+            className={`h-9 min-w-9 cursor-pointer gap-1.5 px-2.5 font-mono text-[10.5px] font-medium tracking-[0.12em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-10 sm:px-3 ${
               authStatus.isAdmin ? 'btn-keycap-primary' : 'btn-keycap'
             }`}
           >
@@ -387,7 +387,7 @@ function AppContent() {
             aria-pressed={!isMuted}
             aria-label={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
             title={isMuted ? copy.soundOffLabel : copy.soundOnLabel}
-            className="btn-keycap h-10 w-10 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+            className="btn-keycap h-9 w-9 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-10 sm:w-10"
           >
             {isMuted ? (
               <VolumeX className="relative z-10 h-3.5 w-3.5 opacity-55" />
@@ -408,7 +408,7 @@ function AppContent() {
             }}
             aria-label={copy.commandPaletteBtnLabel}
             title={copy.commandPaletteBtnLabel}
-            className="btn-keycap h-10 w-10 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+            className="btn-keycap h-9 w-9 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-10 sm:w-10"
           >
             <Search className="relative z-10 h-3.5 w-3.5" />
           </PhysicalButton>
@@ -425,7 +425,7 @@ function AppContent() {
             }}
             aria-label={copy.graphicsModalTitle}
             title={copy.graphicsModalTitle}
-            className="btn-keycap h-10 w-10 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+            className="btn-keycap h-9 w-9 shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-10 sm:w-10"
           >
             <SlidersHorizontal className="relative z-10 h-3.5 w-3.5" />
           </PhysicalButton>
@@ -441,7 +441,7 @@ function AppContent() {
                   tiltStrength={8}
                   hapticMs={6}
                   onClick={() => setLang(code)}
-                  className={`dock-key h-8 cursor-pointer px-3 text-[11px] font-medium tracking-[0.12em] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3.5 ${
+                  className={`dock-key h-7.5 cursor-pointer px-2 text-[10.5px] font-medium tracking-[0.1em] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-8 sm:px-3.5 sm:text-[11px] sm:tracking-[0.12em] ${
                     code === 'en' ? 'font-mono uppercase' : 'tracking-normal'
                   } ${
                     active
@@ -471,7 +471,7 @@ function AppContent() {
               soundMode="toggle-dark"
               onClick={() => applyTheme('dark')}
               aria-label={copy.darkLabel}
-              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
+              className={`dock-key h-7.5 cursor-pointer gap-1.5 px-2 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-8 sm:px-3 ${
                 theme === 'dark'
                   ? 'text-[#faf9f5] dark:text-neutral-950'
                   : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -500,7 +500,7 @@ function AppContent() {
               soundMode="toggle-bright"
               onClick={() => applyTheme('light')}
               aria-label={copy.lightLabel}
-              className={`dock-key h-8 cursor-pointer gap-1.5 px-2.5 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:px-3 ${
+              className={`dock-key h-7.5 cursor-pointer gap-1.5 px-2 font-mono text-[10.5px] font-medium tracking-[0.1em] uppercase whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:h-8 sm:px-3 ${
                 theme === 'light'
                   ? 'text-[#faf9f5] dark:text-neutral-950'
                   : 'text-neutral-700 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white'
@@ -539,7 +539,7 @@ function AppContent() {
         </div>
 
         <main className="w-full">
-          <div className="flex justify-center px-3 pt-16 pb-1 md:hidden">
+          <div className="flex justify-center px-3 pt-14 pb-1 md:hidden">
             <ServerChronometer
               lang={lang}
               createdAtIso={roster.createdAt ?? decodeSnowflakeIso(roster.guildId)}

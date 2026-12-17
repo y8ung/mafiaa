@@ -246,7 +246,7 @@ export function OwnerAuthModal({
             exit={{ opacity: 0, y: 14, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[3px] border border-neutral-300 bg-[#fbfaf6] p-5 text-neutral-950 shadow-2xl dark:border-neutral-800 dark:bg-[#0e0e10] dark:text-neutral-100 sm:p-7"
+            className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-300 bg-[#fbfaf6] p-4 text-neutral-950 shadow-2xl dark:border-neutral-800 dark:bg-[#0e0e10] dark:text-neutral-100 sm:p-7"
           >
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
               <div>

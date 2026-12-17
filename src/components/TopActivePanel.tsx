@@ -269,7 +269,7 @@ function ActiveLeaderRow({
         <div className="relative z-10 flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">
           <span
             className={`shrink-0 border-e border-neutral-200 pe-1.5 font-mono text-[11px] tabular-nums transition-colors dark:border-neutral-800 sm:pe-2 sm:text-xs ${
-              podiumDistinction ? 'w-11 sm:w-12' : 'w-6 sm:w-7'
+              podiumDistinction ? 'w-9 sm:w-12' : 'w-6 sm:w-7'
             } ${
               isLeader
                 ? 'font-semibold text-neutral-950 dark:text-white'
@@ -342,7 +342,7 @@ function ActiveLeaderRow({
               <span
                 dir="auto"
                 className={`truncate font-display font-semibold text-neutral-950 dark:text-white ${
-                  isLeader ? 'text-xl sm:text-[26px]' : 'text-lg sm:text-[21px]'
+                  isLeader ? 'text-[18.5px] sm:text-[26px]' : 'text-[16.5px] sm:text-[21px]'
                 }`}
               >
                 {entry.displayName}
@@ -386,6 +386,40 @@ function ActiveLeaderRow({
                   <span>{activeTime}</span>
                 </>
               )}
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium text-neutral-900 tabular-nums dark:text-neutral-200 sm:hidden">
+                <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                  ·
+                </span>
+                <span>
+                  {filterMode === 'voice'
+                    ? voiceFormatted
+                    : filterMode === 'messages'
+                      ? msgsCount(periodMsgs)
+                      : periodMsgs > 0
+                        ? msgsCount(periodMsgs)
+                        : `${voiceFormatted} ${lang === 'ar' ? 'فويس' : 'VC'}`}
+                </span>
+                {filterMode === 'voice' && periodMsgs > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                      ·
+                    </span>
+                    <span className="font-normal text-neutral-600 dark:text-neutral-400">
+                      {msgsCount(periodMsgs)}
+                    </span>
+                  </>
+                )}
+                {filterMode !== 'voice' && periodVoiceMins > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-neutral-400 dark:text-neutral-600">
+                      ·
+                    </span>
+                    <span className="font-normal text-neutral-600 dark:text-neutral-400">
+                      {voiceFormatted} {lang === 'ar' ? 'فويس' : 'VC'}
+                    </span>
+                  </>
+                )}
+              </span>
             </p>
             <div
               title={
@@ -421,7 +455,7 @@ function ActiveLeaderRow({
 
         <div className="relative z-10 flex shrink-0 items-center gap-2 text-end sm:gap-2.5">
           {filterMode === 'voice' ? (
-            <div>
+            <div className="hidden sm:block">
               <p className="font-mono text-xs font-medium text-neutral-950 tabular-nums dark:text-white sm:text-sm">
                 {voiceFormatted}
               </p>
@@ -432,7 +466,7 @@ function ActiveLeaderRow({
               )}
             </div>
           ) : filterMode === 'messages' ? (
-            <div>
+            <div className="hidden sm:block">
               <p className="font-mono text-xs font-medium text-neutral-950 tabular-nums dark:text-white sm:text-sm">
                 {msgsCount(periodMsgs)}
               </p>
@@ -443,7 +477,7 @@ function ActiveLeaderRow({
               )}
             </div>
           ) : (
-            <div>
+            <div className="hidden sm:block">
               <p className="font-mono text-xs font-medium text-neutral-950 tabular-nums dark:text-white sm:text-sm">
                 {periodMsgs > 0
                   ? msgsCount(periodMsgs)
@@ -785,7 +819,7 @@ export function TopActivePanel({
           <div
             role="tablist"
             aria-label="Activity timeframe"
-            className="dock-tray w-fit max-w-full flex-wrap"
+            className="dock-tray w-fit max-w-full flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap"
             onKeyDown={(e) => {
               const idx = periodTabs.findIndex((t) => t.id === period);
               const nextKey = isRtl ? 'ArrowLeft' : 'ArrowRight';
@@ -843,14 +877,14 @@ export function TopActivePanel({
         </div>
 
         {/* Unboxed 4-column summary metrics with hairline dividers & 3D mechanical flip cascade */}
-        <dl className="mt-4 grid grid-cols-2 gap-y-4 border-y border-neutral-200/95 py-3.5 dark:border-neutral-800 sm:mt-5 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-neutral-200/95 sm:py-4 sm:dark:divide-neutral-800">
+        <dl className="mt-4 grid grid-cols-2 border-y border-neutral-200/95 py-3.5 dark:border-neutral-800 sm:mt-5 sm:grid-cols-4 sm:divide-x sm:divide-neutral-200/95 sm:py-4 sm:dark:divide-neutral-800">
           <motion.div
             key={`metric-msgs-${period}`}
             initial={enableMetricTilt ? { rotateX: -20, y: -4, opacity: 0.45 } : false}
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0 }}
             style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
-            className="px-2 text-center sm:px-3"
+            className="border-e border-b border-neutral-200/80 px-2 pb-3 text-center dark:border-neutral-800/80 sm:border-e-0 sm:border-b-0 sm:px-3 sm:pb-0"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.messagesMetricLabel}
@@ -866,7 +900,7 @@ export function TopActivePanel({
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0.045 }}
             style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
-            className="px-2 text-center sm:px-3"
+            className="border-b border-neutral-200/80 px-2 pb-3 text-center dark:border-neutral-800/80 sm:border-b-0 sm:px-3 sm:pb-0"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.voiceTimeMetricLabel}
@@ -889,7 +923,7 @@ export function TopActivePanel({
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0.09 }}
             style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
-            className="px-2 text-center sm:px-3"
+            className="border-e border-neutral-200/80 px-2 pt-3 text-center dark:border-neutral-800/80 sm:border-e-0 sm:px-3 sm:pt-0"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.activeSendersLabel}
@@ -905,7 +939,7 @@ export function TopActivePanel({
             animate={{ rotateX: 0, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 360, damping: 25, delay: 0.135 }}
             style={enableMetricTilt ? { transformPerspective: 700, transformOrigin: 'top center' } : undefined}
-            className="px-2 text-center sm:px-3"
+            className="px-2 pt-3 text-center sm:px-3 sm:pt-0"
           >
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.onlineNowLabel}

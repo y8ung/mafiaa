@@ -362,7 +362,7 @@ export function DeskCompass({ lang, isScrollOpen }: DeskCompassProps) {
       aria-label={copy.deskCompassLabel}
       title={copy.deskCompassHint}
       style={{ touchAction: 'none' }}
-      className={`group fixed bottom-3 left-3 z-20 flex h-14 w-14 select-none items-center justify-center rounded-full border transition-shadow sm:bottom-6 sm:left-6 sm:h-[68px] sm:w-[68px] ${
+      className={`group fixed bottom-3 left-2 z-20 flex h-[42px] w-[42px] select-none items-center justify-center rounded-full border transition-shadow sm:bottom-6 sm:left-6 sm:h-[68px] sm:w-[68px] ${
         isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab hover:scale-[1.04]'
       } ${
         isScrollOpen ? 'opacity-90 hover:opacity-100' : 'opacity-100'

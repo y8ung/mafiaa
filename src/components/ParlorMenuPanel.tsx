@@ -118,7 +118,7 @@ export function ParlorMenuPanel({
       {/* Unified Parlor & Games Menu Grid */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* 01. Parlor Games Arcade */}
-        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-5 dark:border-neutral-800 dark:bg-neutral-950/60">
+        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-4 dark:border-neutral-800 dark:bg-neutral-950/60 sm:p-5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
@@ -149,7 +149,7 @@ export function ParlorMenuPanel({
         </article>
 
         {/* 02. Mafia Night Referee */}
-        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-5 dark:border-neutral-800 dark:bg-neutral-950/60">
+        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-4 dark:border-neutral-800 dark:bg-neutral-950/60 sm:p-5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
@@ -180,7 +180,7 @@ export function ParlorMenuPanel({
         </article>
 
         {/* 03. Family Trivia Quiz */}
-        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-5 dark:border-neutral-800 dark:bg-neutral-950/60">
+        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-4 dark:border-neutral-800 dark:bg-neutral-950/60 sm:p-5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
@@ -217,7 +217,7 @@ export function ParlorMenuPanel({
         </article>
 
         {/* 04. Squad Randomizer */}
-        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-5 dark:border-neutral-800 dark:bg-neutral-950/60">
+        <article className="flex flex-col justify-between gap-4 rounded-[3px] border border-neutral-200 bg-white/75 p-4 dark:border-neutral-800 dark:bg-neutral-950/60 sm:p-5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
               <p className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
@@ -255,7 +255,7 @@ export function ParlorMenuPanel({
       </div>
 
       {/* 05. Random Member Spotlight Draw (Integrated inside the 1 Menu) */}
-      <article className="rounded-[3px] border border-neutral-200 bg-white/75 p-5 dark:border-neutral-800 dark:bg-neutral-950/60 sm:p-6">
+      <article className="rounded-[3px] border border-neutral-200 bg-white/75 p-4 dark:border-neutral-800 dark:bg-neutral-950/60 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
             <p className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">

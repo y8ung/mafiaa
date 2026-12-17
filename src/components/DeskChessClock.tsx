@@ -267,7 +267,7 @@ export function DeskChessClock({ lang, isScrollOpen }: DeskChessClockProps) {
       onDoubleClick={handleDoubleClick}
       aria-label={copy.deskInstrumentChessClockName}
       style={{ touchAction: 'none' }}
-      className={`fixed bottom-52 left-3 z-25 w-[206px] select-none overflow-hidden rounded-[3px] border border-neutral-400/90 bg-[#fbfaf6]/95 p-2.5 text-neutral-950 shadow-[0_12px_28px_rgba(12,12,10,0.22)] dark:border-neutral-700 dark:bg-[#111115]/95 dark:text-white dark:shadow-[0_14px_34px_rgba(0,0,0,0.85)] sm:bottom-56 sm:left-6 ${
+      className={`fixed bottom-48 left-2 z-25 w-[168px] select-none overflow-hidden rounded-[3px] border border-neutral-400/90 bg-[#fbfaf6]/95 p-2 text-neutral-950 shadow-[0_12px_28px_rgba(12,12,10,0.22)] dark:border-neutral-700 dark:bg-[#111115]/95 dark:text-white dark:shadow-[0_14px_34px_rgba(0,0,0,0.85)] sm:bottom-56 sm:left-6 sm:w-[206px] sm:p-2.5 ${
         isDragging ? 'cursor-grabbing scale-[1.02]' : 'cursor-grab'
       }`}
     >

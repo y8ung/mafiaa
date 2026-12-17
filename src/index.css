@@ -619,3 +619,41 @@ html.dark[data-graphics="medium"] .scroll-sheet {
   font-size: 14px;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Neutralize lifted hover transforms on touch devices so tapped buttons don't stick in hover state */
+@media (hover: none) {
+  .btn-keycap:hover:not(:disabled),
+  .dark .btn-keycap:hover:not(:disabled),
+  .btn-keycap-primary:hover:not(:disabled),
+  .btn-keycap-active:hover:not(:disabled),
+  .dark .btn-keycap-primary:hover:not(:disabled),
+  .dark .btn-keycap-active:hover:not(:disabled),
+  .btn-keycap-danger:hover:not(:disabled),
+  .dark .btn-keycap-danger:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Prevent iOS Safari viewport auto-zoom on form focus & tune large reading scale on compact phones */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  [data-reading-scale="lg"] {
+    --text-2xl: 1.52rem;
+    --text-3xl: 1.82rem;
+    --text-4xl: 2.15rem;
+  }
+}
+

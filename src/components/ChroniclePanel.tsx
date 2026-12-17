@@ -255,8 +255,8 @@ export function ChroniclePanel({
         </div>
 
         {/* 4-column museum KPI strip */}
-        <dl className="mt-4 grid grid-cols-2 gap-y-4 border-y border-neutral-200/95 py-3.5 dark:border-neutral-800 sm:mt-5 sm:grid-cols-4 sm:gap-y-0 sm:divide-x sm:divide-neutral-200/95 sm:py-4 sm:dark:divide-neutral-800">
-          <div className="px-2 text-center sm:px-3">
+        <dl className="mt-4 grid grid-cols-2 border-y border-neutral-200/95 py-3.5 dark:border-neutral-800 sm:mt-5 sm:grid-cols-4 sm:divide-x sm:divide-neutral-200/95 sm:py-4 sm:dark:divide-neutral-800">
+          <div className="border-e border-b border-neutral-200/80 px-2 pb-3 text-center dark:border-neutral-800/80 sm:border-e-0 sm:border-b-0 sm:px-3 sm:pb-0">
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.chronicleFoundedLabel}
             </dt>
@@ -268,7 +268,7 @@ export function ChroniclePanel({
             </dd>
           </div>
 
-          <div className="px-2 text-center sm:px-3">
+          <div className="border-b border-neutral-200/80 px-2 pb-3 text-center dark:border-neutral-800/80 sm:border-b-0 sm:px-3 sm:pb-0">
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.chronicleSwornLabel}
             </dt>
@@ -277,7 +277,7 @@ export function ChroniclePanel({
             </dd>
           </div>
 
-          <div className="px-2 text-center sm:px-3">
+          <div className="border-e border-neutral-200/80 px-2 pt-3 text-center dark:border-neutral-800/80 sm:border-e-0 sm:px-3 sm:pt-0">
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.chronicleAvgTenureLabel}
             </dt>
@@ -289,7 +289,7 @@ export function ChroniclePanel({
             </dd>
           </div>
 
-          <div className="px-2 text-center sm:px-3">
+          <div className="px-2 pt-3 text-center sm:px-3 sm:pt-0">
             <dt className="font-mono text-[9.5px] leading-tight tracking-[0.1em] text-neutral-600 uppercase dark:text-neutral-400 sm:text-[10px]">
               {copy.chronicleTotalActivityLabel}
             </dt>

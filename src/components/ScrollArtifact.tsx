@@ -227,7 +227,7 @@ function ScrollFinial({
           : undefined
       }
       className={`flex shrink-0 items-center ${
-        isResizable ? 'cursor-ew-resize touch-none' : ''
+        isResizable ? 'md:cursor-ew-resize md:touch-none' : ''
       } ${isActive ? 'brightness-125' : ''}`}
       whileHover={{ scaleY: 1.08, x: isLeft ? -2.5 : 2.5 }}
       whileTap={{ scaleY: 0.93, scaleX: 0.96 }}
@@ -669,7 +669,7 @@ function RosterMemberRow({
                 <h2
                   dir="auto"
                   className={`truncate font-display font-semibold text-neutral-950 text-balance dark:text-white ${
-                    isLeader ? 'text-[22px] sm:text-[32px]' : 'text-[19px] sm:text-[26px]'
+                    isLeader ? 'text-[20px] sm:text-[32px]' : 'text-[17.5px] sm:text-[26px]'
                   }`}
                 >
                   {member.displayName}
@@ -749,6 +749,22 @@ function RosterMemberRow({
                     </span>
                   </>
                 )}
+                {(totalVoiceMins > 0 || sinceText) && (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-neutral-500 tabular-nums dark:text-neutral-400 sm:hidden">
+                    {totalVoiceMins > 0 && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatVoiceDuration(totalVoiceMins, lang)}</span>
+                      </>
+                    )}
+                    {sinceText && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{sinceText}</span>
+                      </>
+                    )}
+                  </span>
+                )}
               </p>
               {member.bio && !isExpanded && (
                 <p
@@ -785,13 +801,13 @@ function RosterMemberRow({
                   className="inline-flex items-center gap-1.5 sm:gap-2.5"
                 >
                   {totalVoiceMins > 0 && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] text-neutral-700 tabular-nums dark:text-neutral-300 sm:text-xs">
+                    <span className="hidden items-center gap-1 font-mono text-[11px] text-neutral-700 tabular-nums dark:text-neutral-300 sm:inline-flex sm:text-xs">
                       <Mic className="h-3 w-3 opacity-70" aria-hidden="true" />
                       <span>{formatVoiceDuration(totalVoiceMins, lang)}</span>
                     </span>
                   )}
                   {sinceText && (
-                    <span className="font-mono text-[11px] text-neutral-600 tabular-nums dark:text-neutral-400 sm:text-xs">
+                    <span className="hidden font-mono text-[11px] text-neutral-600 tabular-nums dark:text-neutral-400 sm:inline sm:text-xs">
                       {sinceText}
                     </span>
                   )}
@@ -928,7 +944,7 @@ function RosterMemberRow({
                     ))}
                   </div>
                 )}
-                <div className="flex flex-wrap items-baseline gap-2">
+                <div className="flex flex-wrap items-baseline gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -936,7 +952,7 @@ function RosterMemberRow({
                       soundEngine.playCredentialStamp();
                       onInspectCredential(member);
                     }}
-                    className="btn-keycap cursor-pointer gap-1.5 px-2.5 py-1 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white"
+                    className="btn-keycap min-h-[34px] cursor-pointer gap-1.5 px-2.5 py-1.5 font-mono text-[10px] tracking-wider uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 dark:focus-visible:outline-white sm:min-h-0 sm:py-1"
                   >
                     <Award className="h-3 w-3" aria-hidden="true" />
                     <span>{issueCredentialLabel}</span>
@@ -2330,6 +2346,7 @@ export function ScrollArtifact({
     e: ReactPointerEvent<HTMLElement>,
   ) => {
     if (!isOpen) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
     e.preventDefault();
     e.stopPropagation();
     const bounds = getResizeBounds();
@@ -3445,10 +3462,10 @@ export function ScrollArtifact({
       onPointerLeave={handleStagePointerLeave}
       onPointerUp={handleStagePointerEnd}
       onPointerCancel={handleStagePointerEnd}
-      className={`${!isOpen && !disable3D ? 'perspective-stage ' : ''}relative flex w-full flex-col items-center px-2.5 pb-12 sm:px-6 sm:pb-16 ${
+      className={`${!isOpen && !disable3D ? 'perspective-stage ' : ''}relative flex w-full flex-col items-center px-1.5 pb-16 sm:px-6 sm:pb-16 ${
         isOpen
-          ? 'min-h-screen justify-start pt-3 md:pt-24'
-          : 'min-h-[calc(100vh-8.5rem)] justify-center pt-3 md:min-h-screen md:pt-20'
+          ? 'min-h-screen justify-start pt-2 md:pt-24'
+          : 'min-h-[calc(100dvh-7.5rem)] justify-center pt-2 md:min-h-screen md:pt-20'
       }`}
     >
       <ArchivalLoupe active={isLoupeActive && isOpen} targetRef={sheetRef} />
@@ -3859,7 +3876,7 @@ export function ScrollArtifact({
               soundEngine.playPaperTap(normX);
               triggerHaptic(4);
             }}
-            className={`scroll-sheet relative mx-1.5 origin-top border-x border-neutral-300 p-2 text-neutral-950 transition-shadow dark:border-neutral-800 dark:text-neutral-100 sm:mx-7 sm:p-6 ${
+            className={`scroll-sheet relative mx-0.5 origin-top border-x border-neutral-300 p-1.5 text-neutral-950 transition-shadow dark:border-neutral-800 dark:text-neutral-100 sm:mx-7 sm:p-6 ${
               isResizing ? 'ring-1 ring-neutral-950/30 dark:ring-white/30' : ''
             }`}
           >
@@ -3919,7 +3936,7 @@ export function ScrollArtifact({
                   onPointerUp={endEdgeResize}
                   onPointerCancel={endEdgeResize}
                   onDoubleClick={handleResetScrollSize}
-                  className="group/edge cursor-ew-resize absolute inset-y-4 left-0 z-30 flex w-3.5 -translate-x-1/2 touch-none items-center justify-center sm:w-6"
+                  className="group/edge cursor-ew-resize absolute inset-y-4 left-0 z-30 hidden w-5 -translate-x-1/2 touch-none items-center justify-center md:flex lg:w-6"
                 >
                   <span
                     className={`h-16 w-[3px] rounded-full transition-all sm:h-20 ${
@@ -3939,7 +3956,7 @@ export function ScrollArtifact({
                   onPointerUp={endEdgeResize}
                   onPointerCancel={endEdgeResize}
                   onDoubleClick={handleResetScrollSize}
-                  className="group/edge cursor-ew-resize absolute inset-y-4 right-0 z-30 flex w-3.5 translate-x-1/2 touch-none items-center justify-center sm:w-6"
+                  className="group/edge cursor-ew-resize absolute inset-y-4 right-0 z-30 hidden w-5 translate-x-1/2 touch-none items-center justify-center md:flex lg:w-6"
                 >
                   <span
                     className={`h-16 w-[3px] rounded-full transition-all sm:h-20 ${
@@ -3959,7 +3976,7 @@ export function ScrollArtifact({
                   onPointerUp={endEdgeResize}
                   onPointerCancel={endEdgeResize}
                   onDoubleClick={handleResetScrollSize}
-                  className="group/bottom cursor-ns-resize absolute inset-x-8 bottom-0 z-30 flex h-5 touch-none items-end justify-center pb-1"
+                  className="group/bottom cursor-ns-resize absolute inset-x-8 bottom-0 z-30 hidden h-5 touch-none items-end justify-center pb-1 md:flex"
                 >
                   <span
                     className={`h-[3px] w-20 rounded-full transition-all ${
@@ -3978,7 +3995,7 @@ export function ScrollArtifact({
                   onPointerUp={endEdgeResize}
                   onPointerCancel={endEdgeResize}
                   onDoubleClick={handleResetScrollSize}
-                  className="group/corner cursor-nesw-resize absolute bottom-0 left-0 z-30 flex h-7 w-7 touch-none items-end justify-start p-1.5"
+                  className="group/corner cursor-nesw-resize absolute bottom-0 left-0 z-30 hidden h-7 w-7 touch-none items-end justify-start p-1.5 md:flex"
                 >
                   <span
                     className={`h-3 w-3 border-b-2 border-l-2 transition-all ${
@@ -3997,7 +4014,7 @@ export function ScrollArtifact({
                   onPointerUp={endEdgeResize}
                   onPointerCancel={endEdgeResize}
                   onDoubleClick={handleResetScrollSize}
-                  className="group/corner cursor-nwse-resize absolute right-0 bottom-0 z-30 flex h-7 w-7 touch-none items-end justify-end p-1.5"
+                  className="group/corner cursor-nwse-resize absolute right-0 bottom-0 z-30 hidden h-7 w-7 touch-none items-end justify-end p-1.5 md:flex"
                 >
                   <span
                     className={`h-3 w-3 border-r-2 border-b-2 transition-all ${
@@ -4018,7 +4035,7 @@ export function ScrollArtifact({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/[0.09] to-transparent dark:from-black/60"
             />
-            <div className="relative z-20 border border-neutral-300/80 px-3 py-6 dark:border-neutral-800 sm:px-12 sm:py-14">
+            <div className="relative z-20 border border-neutral-300/80 px-2.5 py-5 dark:border-neutral-800 sm:px-12 sm:py-14">
               {/* Engraved geometric archival compass-rose watermark crest (zero text) */}
               <motion.svg
                 aria-hidden="true"
@@ -4291,7 +4308,7 @@ export function ScrollArtifact({
                   />
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-mono text-xs tracking-wider text-neutral-600 uppercase tabular-nums dark:text-neutral-400">
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-mono text-[11px] tracking-wider text-neutral-600 uppercase tabular-nums dark:text-neutral-400 sm:text-xs">
                   <span>{headerCountText}</span>
                   {distinctRoles.length > 0 && (
                     <>
@@ -4331,6 +4348,9 @@ export function ScrollArtifact({
                       <span>{syncLabel}</span>
                     </>
                   )}
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
                   {onRefresh && (
                     <button
                       type="button"
@@ -4569,7 +4589,7 @@ export function ScrollArtifact({
                 <div
                   role="tablist"
                   aria-label="Scroll sections"
-                  className="mt-5 flex flex-wrap items-center justify-center gap-4 sm:mt-6 sm:gap-7"
+                  className="-mx-2.5 mt-5 flex w-[calc(100%+1.25rem)] flex-nowrap items-center justify-start gap-5 overflow-x-auto no-scrollbar px-2.5 sm:mx-0 sm:mt-6 sm:w-full sm:flex-wrap sm:justify-center sm:gap-7 sm:px-0"
                   onKeyDown={(e) => {
                     const tabs: ScrollSectionTab[] = isAdmin
                       ? ['roster', 'active', 'chronicle', 'hall', 'games', 'rules', 'mod']
@@ -4874,7 +4894,7 @@ export function ScrollArtifact({
                             <div
                               role="tablist"
                               aria-label="Filter by rank"
-                              className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                              className="-mx-1 flex max-w-full flex-nowrap items-center gap-x-3.5 overflow-x-auto no-scrollbar px-1 sm:mx-0 sm:flex-wrap sm:gap-y-1 sm:px-0"
                               onKeyDown={(e) => {
                                 const allTabs = ['ALL', ...distinctRoles] as const;
                                 const idx = allTabs.indexOf(selectedRole as (typeof allTabs)[number]);
@@ -4944,7 +4964,7 @@ export function ScrollArtifact({
                           <div
                             role="tablist"
                             aria-label="Sort roster"
-                            className="inline-flex items-center gap-4"
+                            className="inline-flex max-w-full items-center gap-3.5 overflow-x-auto no-scrollbar sm:gap-4"
                           >
                             {(
                               [
@@ -4987,12 +5007,12 @@ export function ScrollArtifact({
                             })}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="flex max-w-full flex-wrap items-center gap-2 sm:gap-2.5">
                             {/* Presence Filter (All / Online / In Voice) */}
                             <div
                               role="tablist"
                               aria-label="Member presence"
-                              className="dock-tray"
+                              className="dock-tray max-w-full overflow-x-auto no-scrollbar"
                             >
                               {(
                                 [
@@ -5041,7 +5061,7 @@ export function ScrollArtifact({
                             <div
                               role="tablist"
                               aria-label="Roster view"
-                              className="dock-tray"
+                              className="dock-tray max-w-full overflow-x-auto no-scrollbar"
                             >
                               {(
                                 [
@@ -6073,7 +6093,7 @@ export function ScrollArtifact({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6"
+            className="fixed right-2.5 bottom-3 z-40 sm:right-6 sm:bottom-6"
           >
             <PhysicalButton
               onClick={() => {

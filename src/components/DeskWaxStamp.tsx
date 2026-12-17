@@ -407,7 +407,7 @@ export function DeskWaxStamp({ lang, isScrollOpen }: DeskWaxStampProps) {
         aria-label={copy.deskStampLabel}
         title={copy.deskStampHint}
         style={{ touchAction: 'none' }}
-        className={`group fixed bottom-3 right-[12.1rem] z-20 flex h-[52px] w-[52px] select-none items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 sm:bottom-6 sm:right-[14.25rem] sm:h-[60px] sm:w-[60px] dark:focus-visible:outline-white ${
+        className={`group fixed bottom-3 right-[9.55rem] z-20 flex h-[40px] w-[40px] select-none items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 sm:bottom-6 sm:right-[14.25rem] sm:h-[60px] sm:w-[60px] dark:focus-visible:outline-white ${
           isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab hover:scale-[1.04]'
         } ${isScrollOpen ? 'opacity-90 hover:opacity-100' : 'opacity-100'}`}
       >
@@ -432,7 +432,7 @@ export function DeskWaxStamp({ lang, isScrollOpen }: DeskWaxStampProps) {
             className="pointer-events-none absolute inset-[3px] rounded-full border border-neutral-950/25 dark:border-amber-200/20"
           />
           {/* Ebony turned grip center */}
-          <div className="relative flex h-7 w-7 items-center justify-center rounded-full border border-neutral-700 bg-gradient-to-b from-neutral-800 to-neutral-950 text-white shadow-[0_3px_8px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] sm:h-8 sm:w-8 dark:border-neutral-600 dark:from-[#1f1f24] dark:to-[#070709]">
+          <div className="relative flex h-5 w-5 items-center justify-center rounded-full border border-neutral-700 bg-gradient-to-b from-neutral-800 to-neutral-950 text-white shadow-[0_3px_8px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.2)] sm:h-8 sm:w-8 dark:border-neutral-600 dark:from-[#1f1f24] dark:to-[#070709]">
             <span className="font-mono text-[8px] font-bold tracking-[0.16em]">M·R</span>
           </div>
         </motion.div>

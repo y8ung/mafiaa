@@ -644,7 +644,7 @@ export function BotDispatchPanel({
             value={botNickInput}
             onChange={(e) => setBotNickInput(e.target.value)}
             placeholder={copy.modBotNickPlaceholder}
-            className="min-h-[34px] min-w-[180px] rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+            className="min-h-[34px] min-w-0 w-full rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[180px]"
           />
           <button
             type="submit"
@@ -1456,7 +1456,7 @@ export function BotDispatchPanel({
                   value={templateName}
                   onChange={(e) => setTemplateName(e.target.value)}
                   placeholder={copy.modDispatchSaveTemplatePlaceholder}
-                  className="min-w-[140px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[140px]"
                 />
                 <button
                   type="submit"
@@ -1712,7 +1712,7 @@ export function BotDispatchPanel({
                         value={threadNameInput}
                         onChange={(e) => setThreadNameInput(e.target.value)}
                         placeholder={copy.modDispatchThreadPlaceholder}
-                        className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                        className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[200px]"
                       />
                       <button
                         type="button"
@@ -1732,7 +1732,7 @@ export function BotDispatchPanel({
                         maxLength={2000}
                         value={editingContent}
                         onChange={(e) => setEditingContent(e.target.value)}
-                        className="min-w-[200px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                        className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-3 py-1.5 text-xs text-neutral-950 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[200px]"
                       />
                       <button
                         type="button"
@@ -1967,7 +1967,7 @@ export function BotDispatchPanel({
                   value={respEmbedTitle}
                   onChange={(e) => setRespEmbedTitle(e.target.value)}
                   placeholder={copy.modResponderEmbedTitlePlaceholder}
-                  className="min-w-[160px] flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white"
+                  className="min-w-0 w-full flex-1 rounded-[2px] border border-neutral-300 bg-transparent px-2.5 py-1.5 text-xs text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none dark:border-neutral-700 dark:text-white sm:w-auto sm:min-w-[160px]"
                 />
                 <input
                   type="color"

@@ -207,7 +207,7 @@ export function MemberCompareModal({
               skipMotion ? { duration: 0.1 } : { type: 'spring', stiffness: 360, damping: 28 }
             }
             onClick={(e) => e.stopPropagation()}
-            className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-5 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
+            className="relative max-h-[90dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-[3px] border border-neutral-400/80 bg-[#fbfaf6] p-4 text-neutral-950 shadow-[0_28px_80px_rgba(0,0,0,0.45)] dark:border-neutral-700 dark:bg-[#0d0d10] dark:text-white sm:p-7"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-4 dark:border-neutral-800">
@@ -348,31 +348,31 @@ export function MemberCompareModal({
 
                 return (
                   <div key={row.key} className="py-3">
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
                       <span
-                        className={`inline-flex items-center gap-1 font-mono tabular-nums ${
+                        className={`inline-flex min-w-0 items-center gap-1 font-mono tabular-nums ${
                           leftWins
                             ? 'font-semibold text-neutral-950 dark:text-white'
                             : 'text-neutral-600 dark:text-neutral-400'
                         }`}
                       >
                         {leftWins && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                        <span>{row.leftDisplay}</span>
+                        <span className="truncate">{row.leftDisplay}</span>
                       </span>
 
-                      <span className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 uppercase dark:text-neutral-400">
+                      <span className="shrink-0 text-center font-mono text-[9.5px] tracking-[0.1em] text-neutral-500 uppercase dark:text-neutral-400 sm:text-[10px] sm:tracking-[0.14em]">
                         {row.label}
                         {isTie && row.leftVal > 0 ? ` · ${copy.compareTieLabel}` : ''}
                       </span>
 
                       <span
-                        className={`inline-flex items-center gap-1 font-mono tabular-nums ${
+                        className={`inline-flex min-w-0 items-center justify-end gap-1 font-mono tabular-nums ${
                           rightWins
                             ? 'font-semibold text-neutral-950 dark:text-white'
                             : 'text-neutral-600 dark:text-neutral-400'
                         }`}
                       >
-                        <span>{row.rightDisplay}</span>
+                        <span className="truncate">{row.rightDisplay}</span>
                         {rightWins && <Check className="h-3 w-3 shrink-0" aria-hidden="true" />}
                       </span>
                     </div>

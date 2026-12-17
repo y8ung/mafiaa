@@ -401,7 +401,7 @@ export function DeskBrassDie({ lang, isScrollOpen }: DeskBrassDieProps) {
       aria-label={`${copy.deskDieLabel} — ${faceValue}`}
       title={copy.deskDieHint}
       style={{ touchAction: 'none', perspective: '760px' }}
-      className={`group fixed bottom-3 right-[8.15rem] z-20 flex h-[52px] w-[52px] select-none items-center justify-center rounded-[9px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 sm:bottom-6 sm:right-[9.75rem] sm:h-[60px] sm:w-[60px] dark:focus-visible:outline-white ${
+      className={`group fixed bottom-3 right-[6.7rem] z-20 flex h-[40px] w-[40px] select-none items-center justify-center rounded-[9px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-950 sm:bottom-6 sm:right-[9.75rem] sm:h-[60px] sm:w-[60px] dark:focus-visible:outline-white ${
         isDragging ? 'cursor-grabbing scale-105' : 'cursor-grab hover:scale-[1.04]'
       } ${isScrollOpen ? 'opacity-90 hover:opacity-100' : 'opacity-100'}`}
     >
